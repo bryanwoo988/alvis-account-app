@@ -6,7 +6,7 @@ retention money comes back. Chinese, English and Bahasa Melayu.
 
 Plain HTML, CSS and JavaScript. No build step: open `index.html` from any static host.
 
-Hosted with GitHub Pages from the `main` branch: https://bryanwoo988.github.io/alvis-account-app/
+To host it with GitHub Pages: Settings, Pages, Deploy from a branch, `main`, `/ (root)`.
 
 ## Files
 
