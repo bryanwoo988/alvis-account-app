@@ -1,7 +1,12 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.4.2';
-window.APP_DATE = '2026-12-21T11:57Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.5.0';
+window.APP_DATE = '2026-12-21T12:06Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.5.0', date: '2026-12-21', items: {
+    zh: ['总览的图表可以选时间段：这个月、最近 3 个月、最近 6 个月、今年、全部，或者自己选开始和结束日期。', '「钱花在哪里」可以看圆环图或横条图。', '「收和付」可以看柱状图、折线图，或者累计净额。', '选好的时间段和图表种类会记住，下次打开还是一样。'],
+    en: ['The charts on the overview now have a period picker: this month, last 3 months, last 6 months, this year, all time, or your own start and end dates.', '"Where the money went" can be shown as a ring or as bars.', '"Money in and out" can be shown as bars, as a line, or as a running net.', 'The period and the kinds of chart you pick are remembered for next time.'],
+    ms: ['Carta di ringkasan kini ada pemilih tempoh: bulan ini, 3 bulan lepas, 6 bulan lepas, tahun ini, semua, atau tarikh mula dan tamat pilihan sendiri.', '"Ke mana wang pergi" boleh dipapar sebagai gelang atau bar.', '"Wang masuk dan keluar" boleh dipapar sebagai bar, garis, atau baki bersih terkumpul.', 'Tempoh dan jenis carta yang dipilih akan diingat untuk kali seterusnya.']
+  } },
   { v: '1.4.2', date: '2026-12-21', items: {
     zh: ['设定里的备份改叫「导出备份档」和「导入备份档」，比较好找。', '导入备份时，公司名字、钱的单位和收账提醒金额也会一起带过来。', '「已更新到新版本」那一行字停久一点，看得清楚。'],
     en: ['The backup rows in Settings are now called "Export backup file" and "Import backup file", so they are easier to find.', 'An import now also brings the company name, the currency and the collection reminder amount.', 'The "Updated to the new version" line stays a little longer, so it can be read.'],

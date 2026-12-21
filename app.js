@@ -303,30 +303,120 @@
     }
     f += '</div>';
 
-    var ch = '<div class="card">' + sec(T('chart_title')) + '<div class="card-body"><div class="pair"><div><span class="pair-l"><i class="key in"></i>' + h('money_in') + '</span><b class="num pos">' + K.fmtNum(C.months[5].in) + '</b></div><div><span class="pair-l"><i class="key out"></i>' + h('money_out') + '</span><b class="num neg">' + K.fmtNum(C.months[5].out) + '</b></div><span class="pair-n">' + esc(monthLong(C.months[5].year, C.months[5].month)) + '</span></div>' +
-      '<div class="chart">' + C.months.map(function (m, i) {
-        return '<div class="col' + (i === 5 ? ' now' : '') + '" title="' + esc(monthLong(m.year, m.month) + ': ' + T('in') + ' ' + K.fmtNum(m.in) + ', ' + T('out') + ' ' + K.fmtNum(m.out)) + '"><div class="bars"><i class="b in" style="height:' + (m.in / max * 100).toFixed(0) + 'px"></i><i class="b out" style="height:' + (m.out / max * 100).toFixed(0) + 'px"></i></div><span class="m">' + esc(monthShort(m.month)) + '</span></div>';
-      }).join('') + '</div></div></div>';
+    var cd = chData();
 
     var pf = '<div class="card">' + sec(T('pf_title'), 0, '<button class="link" data-act="nav" data-to="projects">' + h('see_all') + '</button>');
     pf += S.projects.length ? '<div class="rows">' + profitRows(S.projects.slice().sort(function (a, b) { return C.stats[b.id].profit - C.stats[a.id].profit; })) + '</div>' +
       '<div class="card-body">' + line(h('pf_total'), money(t.profit), 'total') + line(h('pf_total_share'), money(t.share), 'share') + (C.company.cost > 0 ? '<div class="help">' + h('pf_company_note', moneyText(C.company.cost)) + '</div>' : '') + '</div>' : emptyBox('proj', h('no_project'));
     pf += '</div>';
-    return x + '<div class="cols"><div class="stack">' + f + pf + '</div><div class="stack">' + spendCard(t) + ch + '</div></div>';
+    return x + '<div class="cols"><div class="stack">' + f + pf + '</div><div class="stack">' + chBar(cd) + spendCard(cd) + flowCard(cd) + '</div></div>';
   }
   var CAT_C = { material: 'c1', machine: 'c2', wages: 'c3', subcon: 'c4', other: 'c5' };
-  function spendCard(t) {
-    var x = '<div class="card">' + sec(T('spend_title'));
-    if (!(t.cost > 0)) return x + emptyBox('pie', h('c_cost_none')) + '</div>';
-    var R = 46, L = 2 * Math.PI * R, off = 0, segs = '', rows = '';
-    K.CAT_KEYS.forEach(function (k) {
-      var v = t.costBy[k], pct = v / t.cost * 100;
-      if (!(v > 0) && k !== 'material' && k !== 'machine' && k !== 'wages') return;
-      if (v > 0) { var len = v / t.cost * L; segs += '<circle cx="60" cy="60" r="' + R + '" fill="none" stroke-width="15" style="stroke:var(--' + CAT_C[k] + ')" stroke-dasharray="' + Math.max(0, len - 1.5).toFixed(2) + ' ' + (L - Math.max(0, len - 1.5)).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '"/>'; off += len; }
-      rows += '<div class="lg-row"><i class="key" style="background:var(--' + CAT_C[k] + ')"></i><span class="lg-n">' + h('cat_' + k) + '</span><b class="num">' + K.fmtNum(v) + '</b><span class="lg-p">' + pct.toFixed(0) + '%</span></div>';
+  /* ---------- charts: pick the period (ready-made, or your own start and end dates) and the kind of chart ---------- */
+  var CH = { period: '6m', from: '', to: '', spend: 'ring', flow: 'bars' };
+  var CH_OPT = { period: ['month', '3m', '6m', 'year', 'all', 'custom'], spend: ['ring', 'bars'], flow: ['bars', 'line', 'net'] };
+  (function () {
+    try { var o = JSON.parse(localStorage.getItem('acct.charts') || '{}'); ['period', 'spend', 'flow'].forEach(function (k) { if (CH_OPT[k].indexOf(o[k]) >= 0) CH[k] = o[k]; }); if (K.parseISO(o.from)) CH.from = o.from; if (K.parseISO(o.to)) CH.to = o.to; } catch (e) { /* private mode */ }
+  })();
+  function chSave() { try { localStorage.setItem('acct.charts', JSON.stringify(CH)); } catch (e) { /* private mode */ } }
+  function iso(d) { return K.todayISO(d); }
+  /* the first and last day the charts cover */
+  function chRange() {
+    var t = K.parseISO(C.today) || new Date(), y = t.getFullYear(), m = t.getMonth(), endM = iso(new Date(y, m + 1, 0));
+    if (CH.period === 'month') return { from: iso(new Date(y, m, 1)), to: endM };
+    if (CH.period === '3m') return { from: iso(new Date(y, m - 2, 1)), to: endM };
+    if (CH.period === 'year') return { from: y + '-01-01', to: y + '-12-31' };
+    if (CH.period === 'all') {
+      var lo = C.today, hi = C.today;
+      S.pays.concat(S.docs).forEach(function (o) { if (K.parseISO(o.date)) { if (o.date < lo) lo = o.date; if (o.date > hi) hi = o.date; } });
+      return { from: lo, to: hi };
+    }
+    if (CH.period === 'custom' && K.parseISO(CH.from) && K.parseISO(CH.to)) return CH.from <= CH.to ? { from: CH.from, to: CH.to } : { from: CH.to, to: CH.from };
+    return { from: iso(new Date(y, m - 5, 1)), to: endM };
+  }
+  /* cut the period into at most about a dozen steps: weeks, months, quarters or years */
+  function chBuckets(r) {
+    var a = K.parseISO(r.from), b = K.parseISO(r.to), days = K.daysBetween(r.from, r.to) + 1, out = [], d, e, n = 0;
+    var months = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() + 1;
+    var dm = function (x) { return ('0' + x.getDate()).slice(-2) + '/' + ('0' + (x.getMonth() + 1)).slice(-2); };
+    var push = function (start, end, label, title) { out.push({ from: iso(start < a ? a : start), to: iso(end > b ? b : end), label: label, title: title, 'in': 0, out: 0 }); };
+    if (days <= 45) {
+      for (d = new Date(a); d <= b && n < 60; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7), n++) { e = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 6); push(d, e, dm(d), fdate(iso(d)) + ' – ' + fdate(iso(e > b ? b : e))); }
+    } else if (months <= 12) {
+      for (d = new Date(a.getFullYear(), a.getMonth(), 1); d <= b; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) push(d, new Date(d.getFullYear(), d.getMonth() + 1, 0), monthShort(d.getMonth() + 1), monthLong(d.getFullYear(), d.getMonth() + 1));
+    } else if (months <= 36) {
+      for (d = new Date(a.getFullYear(), Math.floor(a.getMonth() / 3) * 3, 1); d <= b; d = new Date(d.getFullYear(), d.getMonth() + 3, 1)) { var q = 'Q' + (Math.floor(d.getMonth() / 3) + 1); push(d, new Date(d.getFullYear(), d.getMonth() + 3, 0), q + ' ' + String(d.getFullYear()).slice(2), q + ' ' + d.getFullYear()); }
+    } else {
+      for (d = new Date(a.getFullYear(), 0, 1); d <= b && n < 40; d = new Date(d.getFullYear() + 1, 0, 1), n++) push(d, new Date(d.getFullYear(), 11, 31), String(d.getFullYear()), String(d.getFullYear()));
+    }
+    return out;
+  }
+  function chData() {
+    var r = chRange(), bs = chBuckets(r), by = {}, cost = 0, tin = 0, tout = 0;
+    var inR = function (d) { return typeof d === 'string' && d >= r.from && d <= r.to; };
+    K.CAT_KEYS.forEach(function (k) { by[k] = 0; });
+    var kindOf = function (id) { var p = C.partyById && C.partyById[id]; if (!p) p = S.parties.filter(function (o) { return o.id === id; })[0]; return p && p.kind; };
+    var docIds = {}; S.docs.forEach(function (d) { docIds[d.id] = 1; if (d.type === 'bill' && inR(d.date)) { by[K.catKey(d.cat, kindOf(d.partyId))] += K.num(d.amount); } });
+    S.pays.forEach(function (p) {
+      if (!inR(p.date)) return; var v = K.num(p.amount);
+      if (p.dir === 'in') tin += v; else { tout += v; if (!(p.docId && docIds[p.docId])) by[K.catKey(p.cat, kindOf(p.partyId))] += v; }
+      for (var i = 0; i < bs.length; i++) if (p.date >= bs[i].from && p.date <= bs[i].to) { bs[i][p.dir === 'in' ? 'in' : 'out'] += v; break; }
     });
-    return x + '<div class="card-body"><div class="donut-wrap"><div class="donut" role="img" aria-label="' + h('spend_title') + '"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="' + R + '" fill="none" stroke-width="15" style="stroke:var(--surface-2)"/><g transform="rotate(-90 60 60)">' + segs + '</g></svg>' +
-      '<div class="donut-c"><span>' + h('spend_total') + '</span><b class="num">' + K.fmtNum(t.cost).replace(/\.\d+$/, '') + '</b></div></div><div class="lg">' + rows + '</div></div></div></div>';
+    K.CAT_KEYS.forEach(function (k) { by[k] = K.r2(by[k]); cost += by[k]; });
+    return { range: r, buckets: bs, by: by, cost: K.r2(cost), 'in': K.r2(tin), out: K.r2(tout) };
+  }
+  function chBar(d) {
+    var opt = CH_OPT.period.map(function (k) { return [k, T('per_' + k)]; });
+    var x = '<div class="chbar"><div class="chbar-t"><h2>' + h('charts') + '</h2><span class="chbar-r num">' + esc(fdate(d.range.from) + ' – ' + fdate(d.range.to)) + '</span></div>' +
+      '<label class="chsel"><span class="sr">' + h('per_label') + '</span><select id="ch-period">' + optionsHtml(opt, CH.period) + '</select></label></div>';
+    if (CH.period === 'custom') x += '<div class="chdates"><label><span>' + h('per_from') + '</span><input type="date" id="ch-from" value="' + esc(CH.from || d.range.from) + '"></label><label><span>' + h('per_to') + '</span><input type="date" id="ch-to" value="' + esc(CH.to || d.range.to) + '"></label></div>';
+    return x;
+  }
+  function chType(which, opts) { return '<div class="chtype">' + seg('ch-' + which, CH[which], opts.map(function (k) { return [k, T('ct_' + k)]; })) + '</div>'; }
+  function spendCard(d) {
+    var x = '<div class="card">' + sec(T('spend_title')) + '<div class="card-body">' + chType('spend', CH_OPT.spend);
+    if (!(d.cost > 0)) return x + '</div>' + emptyBox('pie', h('ch_none_cost')) + '</div>';
+    var R = 46, L = 2 * Math.PI * R, off = 0, segs = '', rows = '', bars = '', max = 0;
+    K.CAT_KEYS.forEach(function (k) { if (d.by[k] > max) max = d.by[k]; });
+    K.CAT_KEYS.forEach(function (k) {
+      var v = d.by[k], pct = v / d.cost * 100;
+      if (!(v > 0) && k !== 'material' && k !== 'machine' && k !== 'wages') return;
+      if (v > 0) { var len = v / d.cost * L; segs += '<circle cx="60" cy="60" r="' + R + '" fill="none" stroke-width="15" style="stroke:var(--' + CAT_C[k] + ')" stroke-dasharray="' + Math.max(0, len - 1.5).toFixed(2) + ' ' + (L - Math.max(0, len - 1.5)).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '"/>'; off += len; }
+      rows += '<div class="lg-row"><i class="key" style="background:var(--' + CAT_C[k] + ')"></i><span class="lg-n">' + h('cat_' + k) + '</span><b class="num">' + K.fmtNum(v) + '</b><span class="lg-p">' + pct.toFixed(0) + '%</span></div>';
+      bars += '<div class="hb-row"><div class="hb-top"><span class="lg-n">' + h('cat_' + k) + '</span><b class="num">' + K.fmtNum(v) + '</b><span class="lg-p">' + pct.toFixed(0) + '%</span></div><div class="hb"><i style="width:' + (max > 0 ? Math.max(v > 0 ? 1.5 : 0, v / max * 100) : 0).toFixed(1) + '%;background:var(--' + CAT_C[k] + ')"></i></div></div>';
+    });
+    if (CH.spend === 'bars') return x + '<div class="hbars" role="img" aria-label="' + h('spend_title') + '">' + bars + '</div>' + line(h('spend_total'), money(d.cost), 'total') + '</div></div>';
+    return x + '<div class="donut-wrap"><div class="donut" role="img" aria-label="' + h('spend_title') + '"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="' + R + '" fill="none" stroke-width="15" style="stroke:var(--surface-2)"/><g transform="rotate(-90 60 60)">' + segs + '</g></svg>' +
+      '<div class="donut-c"><span>' + h('spend_total') + '</span><b class="num">' + K.fmtNum(d.cost).replace(/\.\d+$/, '') + '</b></div></div><div class="lg">' + rows + '</div></div></div></div>';
+  }
+  function flowCard(d) {
+    var bs = d.buckets, n = bs.length, net = K.r2(d['in'] - d.out);
+    var x = '<div class="card">' + sec(T('chart_title')) + '<div class="card-body">' + chType('flow', CH_OPT.flow) +
+      '<div class="pair"><div><span class="pair-l"><i class="key in"></i>' + h('money_in') + '</span><b class="num pos">' + K.fmtNum(d['in']) + '</b></div><div><span class="pair-l"><i class="key out"></i>' + h('money_out') + '</span><b class="num neg">' + K.fmtNum(d.out) + '</b></div><div class="pair-net"><span class="pair-l">' + h('ch_net') + '</span><b class="num ' + (net >= 0 ? 'pos' : 'neg') + '">' + (net < 0 ? '− ' : '') + K.fmtNum(Math.abs(net)) + '</b></div></div>';
+    if (!(d['in'] > 0 || d.out > 0)) return x + '</div>' + emptyBox('bars', h('ch_none_flow')) + '</div>';
+    var tip = function (b) { return esc(b.title + ': ' + T('in') + ' ' + K.fmtNum(b['in']) + ', ' + T('out') + ' ' + K.fmtNum(b.out)); };
+    var labels = '<div class="chart-x' + (n > 8 ? ' dense' : '') + '">' + bs.map(function (b, i) { return '<span class="m' + (i === n - 1 ? ' now' : '') + '">' + esc(b.label) + '</span>'; }).join('') + '</div>';
+    if (CH.flow === 'bars') {
+      var max = Math.max.apply(null, bs.map(function (b) { return Math.max(b['in'], b.out); }).concat([1]));
+      return x + '<div class="chart' + (n > 8 ? ' dense' : '') + '" role="img" aria-label="' + h('chart_title') + '">' + bs.map(function (b) {
+        return '<div class="col" title="' + tip(b) + '"><div class="bars"><i class="b in" style="height:' + (b['in'] / max * 100).toFixed(0) + 'px"></i><i class="b out" style="height:' + (b.out / max * 100).toFixed(0) + 'px"></i></div></div>';
+      }).join('') + '</div>' + labels + '</div></div>';
+    }
+    // line charts: one point in the middle of each step, drawn on a 300 x 110 canvas that stretches to the card
+    var W = 300, H = 110, pad = 8, step = W / n, px = function (i) { return (step * (i + .5)).toFixed(1); };
+    var series, lo = 0, hi = 1, run = 0;
+    if (CH.flow === 'net') { series = [{ cls: 'acc', pts: bs.map(function (b) { run += b['in'] - b.out; return run; }) }]; }
+    else series = [{ cls: 'in', pts: bs.map(function (b) { return b['in']; }) }, { cls: 'out', pts: bs.map(function (b) { return b.out; }) }];
+    series.forEach(function (sr) { sr.pts.forEach(function (v) { if (v > hi) hi = v; if (v < lo) lo = v; }); });
+    var py = function (v) { return (pad + (H - 2 * pad) * (1 - (v - lo) / (hi - lo))).toFixed(1); };
+    var svg = '<line x1="0" x2="' + W + '" y1="' + py(0) + '" y2="' + py(0) + '" class="ax"/>';
+    series.forEach(function (sr) {
+      var pts = sr.pts.map(function (v, i) { return px(i) + ',' + py(v); });
+      if (CH.flow === 'net') svg += '<polygon class="ar ' + sr.cls + '" points="' + px(0) + ',' + py(0) + ' ' + pts.join(' ') + ' ' + px(n - 1) + ',' + py(0) + '"/>';
+      svg += '<polyline class="ln ' + sr.cls + '" points="' + pts.join(' ') + '"/>' + sr.pts.map(function (v, i) { return '<circle class="pt ' + sr.cls + '" cx="' + px(i) + '" cy="' + py(v) + '" r="3"><title>' + tip(bs[i]) + '</title></circle>'; }).join('');
+    });
+    return x + '<div class="lchart" role="img" aria-label="' + h('chart_title') + '"><svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' + svg + '</svg></div>' + labels +
+      (CH.flow === 'net' ? '<div class="help">' + h('ch_net_help') + '</div>' : '') + '</div></div>';
   }
 
   /* Projects and Retention share one screen: the same heading, and two switches under it */
@@ -1345,6 +1435,8 @@
     'party-kind': function (el) { ui.partyKind = el.dataset.v; render(); },
     'load-demo': loadDemo,
     'clear-demo': clearDemo,
+    'ch-spend': function (el) { CH.spend = el.dataset.v; chSave(); render(); },
+    'ch-flow': function (el) { CH.flow = el.dataset.v; chSave(); render(); },
     'apply-update': applyUpdate,
     'check-update': checkNow,
     'export-cash': function () { exportCSV('cash'); },
@@ -1372,7 +1464,14 @@
     if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.getAttribute && ev.target.getAttribute('role') === 'button' && ev.target.dataset.act && ACT[ev.target.dataset.act]) { ev.preventDefault(); ACT[ev.target.dataset.act](ev.target); }
   });
   $('sheet-form').addEventListener('submit', function (ev) { ev.preventDefault(); if (sheetState && sheetState.onSubmit) sheetState.onSubmit(); });
-  document.addEventListener('change', function (ev) { if (ev.target.id === 'fproj') { ui.proj = ev.target.value; render(); } });
+  document.addEventListener('change', function (ev) {
+    var id = ev.target.id, v = ev.target.value;
+    if (id === 'fproj') { ui.proj = v; render(); }
+    else if (id === 'ch-period' && CH_OPT.period.indexOf(v) >= 0) {
+      if (v === 'custom' && !(CH.from && CH.to)) { var r = chRange(); CH.from = r.from; CH.to = r.to; }   // start from the dates on screen
+      CH.period = v; chSave(); render();
+    } else if ((id === 'ch-from' || id === 'ch-to') && K.parseISO(v)) { CH[id === 'ch-from' ? 'from' : 'to'] = v; chSave(); render(); }
+  });
   document.addEventListener('input', function (ev) { if (ev.target.id === 'q') { ui.q = ev.target.value; $('ledger-list').innerHTML = ledgerList(); } });
   window.addEventListener('hashchange', function () { render(); window.scrollTo(0, 0); });
   /* the round add button steps aside while a list scrolls down, so it never sits on top of an amount or a row's button */
