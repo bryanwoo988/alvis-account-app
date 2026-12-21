@@ -9,7 +9,7 @@
   var ui = { ledgerTab: 'cash', dir: 'all', proj: 'all', q: '', partyKind: 'all' };
   var boot = { got: {}, confirmed: {}, slow: false, error: '', mode: 'loading' };
   var store = null, downloads = null, sampleFn = null, sheetState = null, pendingForm = null, loaCtl = null;
-  var lang = 'zh', langLocal = false, themeLocal = false;
+  var lang = 'en', langLocal = false, themeLocal = false; /* English until someone picks another language */
   var inClaude = !!(window.claude && typeof window.claude.use === 'function');
   if (!inClaude) document.documentElement.classList.add('solo'); /* on its own address there is no Claude to read a document */
   try { themeLocal = !!localStorage.getItem('acct.theme'); } catch (e) { /* private mode */ }
@@ -882,7 +882,7 @@
       onMount: function () { $('f-restore').addEventListener('change', function () { var f = $('f-restore').files && $('f-restore').files[0]; if (f) restoreFile(f); }); },
       onSubmit: function () {
         var trig = val('f-trigger') === '' ? 0 : needMoney('f-trigger', true); if (trig === null) return;
-        var o = Object.assign({}, S.settings, { company: val('f-company'), currency: val('f-currency') || 'RM', triggerAmount: trig, lang: lang });
+        var o = Object.assign({}, S.settings, { company: val('f-company'), currency: val('f-currency') || 'RM', triggerAmount: trig });
         if (!store) return noStore().catch(function () { /* toast already shown */ });
         submitting(store.setSettings(JSON.parse(JSON.stringify(o))).catch(fail));
       }
@@ -1016,7 +1016,7 @@
   }
   function chooseLang(l) {
     setLang(l, true);
-    if ((S.settings || {}).lang !== l) saveSetting({ lang: l });
+    if ((S.settings || {}).langPick !== l) saveSetting({ langPick: l });
     var wasSettings = sheetState && sheetState.type === 'settings', kept = wasSettings ? keepFields() : null;
     render();
     if (wasSettings) { settingsSheet(); putFields(kept); }
@@ -1295,7 +1295,7 @@
   }
   function onSettings(s) {
     S.settings = s || {};
-    if (!langLocal && LANGS.indexOf(S.settings.lang) >= 0) setLang(S.settings.lang, false);
+    if (!langLocal && LANGS.indexOf(S.settings.langPick) >= 0) setLang(S.settings.langPick, false);
     if (!themeLocal && S.settings.theme && typeof S.settings.theme === 'object') { window.ACCT_THEME = S.settings.theme; if (window.applyTheme) window.applyTheme(); }
     queueRender();
   }

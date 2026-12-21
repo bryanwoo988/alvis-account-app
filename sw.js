@@ -1,6 +1,6 @@
 /* Offline support for the copy that runs on its own web address. Network first, saved copy when offline.
    Raise CACHE when files change so phones pick up the new version. */
-var CACHE = 'accounting-app-1.2.0';
+var CACHE = 'accounting-app-1.2.1';
 var FILES = ['./', 'index.html', 'styles.css', 'config.js', 'changelog.js', 'i18n.js', 'core.js', 'app.js', 'icon.svg', 'manifest.webmanifest', 'vendor/qrcode.js'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) {

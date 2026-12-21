@@ -1,6 +1,11 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.2.0';
+window.APP_VERSION = '1.2.1';
 window.CHANGELOG = [
+  { v: '1.2.1', date: '2026-12-21', items: {
+    zh: ['第一次打开默认用英文。华语和马来文照样可以换，换了会记住。'],
+    en: ['The app opens in English the first time. Chinese and Malay are still one tap away, and your choice is remembered.'],
+    ms: ['Aplikasi dibuka dalam bahasa Inggeris pada kali pertama. Bahasa Cina dan Melayu masih boleh dipilih, dan pilihan anda diingati.']
+  } },
   { v: '1.2.0', date: '2026-12-21', items: {
     zh: ['界面全部重新设计：总览一张大卡片看赚多少、要收、要付、Retention。', '每个 Project 一条进度条：已收、已 Claim 未收、还没 Claim。', '钱花在哪里用圆环图，收和付用柱状图。', '四个快捷按钮：收钱、付钱、开 Claim、记账单。', 'Retention 用时间线显示几时可以收回。', 'Supplier / Contractor 显示已付几 %，进出记录改成一行一笔。'],
     en: ['The whole interface is redesigned: one card on the overview shows profit, to collect, to pay and retention.', 'One bar for each project: received, claimed and not in yet, not yet claimed.', 'A ring chart for where the money went, and bars for money in and out.', 'Four shortcuts: receive, pay, claim, bill.', 'Retention shows on a timeline when it comes back.', 'Suppliers and contractors show the % paid, and the statement is one line per entry.'],
