@@ -1,7 +1,12 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.7.1';
-window.APP_DATE = '2026-12-21T12:53Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.8.0';
+window.APP_DATE = '2026-12-21T15:14Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.8.0', date: '2026-12-21', items: {
+    zh: ['可以用 Google 登入了（设定最上面的「账户」）。登入后把账存到云端，换手机或电脑登入同一个账户就看得到。不登入也照样能用。', '邀请别人查看：给对方邀请码或邀请链接，对方用 Google 登入后可以看全部的账和修改记录，但不能新增、修改或删除。你看得到谁在看，也可以移除。', '登入之后，修改记录存在云端，会写上是谁改的，app 里没有人改得了也删不掉。', '有人用邀请码加入时，总览最上面会告诉你。'],
+    en: ['You can now sign in with Google ("Account" at the top of Settings). Once signed in, the books are kept in the cloud and are there on any phone or computer you sign in on. The app still works without signing in.', 'Invite someone to view: give them the invitation code or link. After they sign in with Google they can see all the books and the history, and cannot add, edit or delete anything. You can see who is viewing and remove them.', 'When signed in, the change history is kept in the cloud with the name of who made each change, and nobody can change or remove it in the app.', 'When someone joins with your code, the top of Overview tells you.'],
+    ms: ['Kini boleh log masuk dengan Google ("Akaun" di bahagian atas Tetapan). Selepas log masuk, buku disimpan di awan dan ada pada mana-mana telefon atau komputer yang anda log masuk. Aplikasi masih boleh digunakan tanpa log masuk.', 'Jemput seseorang untuk melihat: beri kod atau pautan jemputan. Selepas log masuk dengan Google, mereka boleh melihat semua buku dan sejarah, tetapi tidak boleh menambah, mengubah atau memadam. Anda boleh lihat siapa yang melihat dan mengeluarkan mereka.', 'Apabila log masuk, sejarah perubahan disimpan di awan dengan nama orang yang membuat setiap perubahan, dan tiada sesiapa boleh mengubah atau membuangnya dalam aplikasi.', 'Apabila seseorang menyertai dengan kod anda, bahagian atas Ringkasan akan memberitahu anda.']
+  } },
   { v: '1.7.1', date: '2026-12-21', items: {
     zh: ['在「提醒」那一格，右上角的按钮改成「＋ 新提醒」。', '还没有资料时，说明文字和按钮之间留多一点空间。', '为之后的 Google 登入和邀请别人查看做好准备（还没开启）。'],
     en: ['On the Reminders tab, the button at the top right is now "+ New reminder".', 'A little more space between the text and the button on empty screens.', 'Groundwork for Google sign-in and inviting others to view (not turned on yet).'],

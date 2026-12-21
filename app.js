@@ -615,7 +615,23 @@
     CLD.init().then(function () { if (pendingJoin && !CLD.user()) accountSheet(); });
   }
   function busy(what, p) { cloudBusy = what; if (sheetState && sheetState.type === 'account') accountSheet(); return p.then(function (v) { cloudBusy = ''; cloudChanged(); return v; }, function (e) { cloudBusy = ''; cloudChanged(); throw e; }); }
-  function cloudSignIn() { busy('in', CLD.signIn()).then(function (ok) { if (ok) accountSheet(); }, function (e) { toast(e && e.code === 'auth/network-request-failed' ? T('cl_offline') : (e && e.message) || T('err_save'), true, 6000); }); }
+  /* A refusal that means the Firebase project is not fully set up yet: say which set-up step, in plain words */
+  var cloudWhy = '';
+  function cloudSetupMsg(e) {
+    var c = (e && e.code) || '', m = (e && e.message) || '';
+    if (/unauthorized-domain/.test(c)) return T('cl_setup_domain');
+    if (/operation-not-allowed|configuration-not-found|admin-restricted/.test(c)) return T('cl_setup_google');
+    if (/not-found/.test(c) && /database/i.test(m)) return T('cl_setup_db');
+    if (/permission-denied/.test(c)) return T('cl_setup_rules');
+    return '';
+  }
+  function cloudSignIn() {
+    cloudWhy = '';
+    busy('in', CLD.signIn()).then(function (ok) { if (ok) accountSheet(); }, function (e) {
+      cloudWhy = cloudSetupMsg(e); if (cloudWhy && sheetState && sheetState.type === 'account') accountSheet();
+      toast(e && e.code === 'auth/network-request-failed' ? T('cl_offline') : cloudWhy || (e && e.message) || T('err_save'), true, 8000);
+    });
+  }
   function joinBooks(code) {
     busy('join', CLD.join(code)).then(function (id) { try { localStorage.setItem('acct.book', id); } catch (e) { /* private mode */ } toast(T('cl_joined')); closeSheet(); cloudChanged(); go('overview'); },
       function (e) { var c = e && e.code; if (sheetState && sheetState.type === 'account') err('f-code', T(c === 'own-code' ? 'cl_own_code' : 'cl_bad_code')); else toast(T(c === 'own-code' ? 'cl_own_code' : 'cl_bad_code'), true); });
@@ -624,6 +640,7 @@
   function startOwnBooks() {
     var local; try { local = JSON.parse(localStorage.getItem('acct.books.v1')) || {}; } catch (e) { local = {}; }
     var name = (local.settings && local.settings.company) || '';
+    cloudWhy = '';
     busy('own', CLD.createOwn(name)).then(function (id) {
       try { localStorage.setItem('acct.book', id); } catch (e) { /* private mode */ }
       cloudChanged();
@@ -635,7 +652,7 @@
         try { localStorage.setItem('acct.books.before-cloud', localStorage.getItem('acct.books.v1')); localStorage.removeItem('acct.books.v1'); } catch (e) { /* private mode */ }
         toast(T('cl_moved', recs), false, 5000);
       });
-    }, function (e) { cloudFail(e); });
+    }, function (e) { cloudWhy = cloudSetupMsg(e); if (!cloudWhy) return cloudFail(e); if (sheetState && sheetState.type === 'account') accountSheet(); toast(cloudWhy, true, 8000); });
   }
   function accountRow() {   /* the row at the top of Settings */
     var u = CLD.user(), b = curBook();
@@ -644,9 +661,10 @@
     return '<button type="button" class="set-r tap" data-act="account"><span class="dot acc">' + ic('users') + '</span><span class="set-t"><b>' + esc(u.name || u.email) + '</b><span class="d">' + esc(b ? (b.mine ? T('cl_role_owner') : T('cl_role_viewer', b.name || T('cl_books_unnamed'))) : T('cl_no_books')) + '</span></span><span class="set-a">' + ic('chev') + '</span></button>';
   }
   function accountSheet() {
-    var u = CLD.user(), x = '';
+    var u = CLD.user(), x = '', why = cloudWhy || cloudSetupMsg(CLD.error());
+    if (why) x = '<p class="set-n warn">' + esc(why) + '</p>';
     if (!u) {
-      x = '<p class="confirm-text">' + h('cl_intro') + '</p><div class="menu"><button type="button" class="btn primary block" data-act="cl-sign-in" style="justify-content:center"' + (cloudBusy || !CLD.known() ? ' disabled' : '') + '>' + h(cloudBusy === 'in' ? 'cl_signing' : 'cl_sign_in') + '</button></div>' +
+      x += '<p class="confirm-text">' + h('cl_intro') + '</p><div class="menu"><button type="button" class="btn primary block" data-act="cl-sign-in" style="justify-content:center"' + (cloudBusy || !CLD.known() ? ' disabled' : '') + '>' + h(cloudBusy === 'in' ? 'cl_signing' : 'cl_sign_in') + '</button></div>' +
         (pendingJoin ? '<p class="set-n">' + h('cl_join_pending', pendingJoin) + '</p>' : '') + '<p class="set-n">' + h('cl_where') + '</p>';
       return openSheet({ type: 'account', title: T('cl_account'), body: x });
     }
@@ -1342,7 +1360,7 @@
           row(T('theme_light_pick'), T('th_' + th.l), '<span class="throw">' + THEMES.L.map(function (k) { return sw('L', k); }).join('') + '</span>') +
           row(T('theme_dark_pick'), T('th_' + th.d), '<span class="throw">' + THEMES.D.map(function (k) { return sw('D', k); }).join('') + '</span>'),
           note('theme_hint')) +
-        (RO ? '' : grp('set_g_notify', NOTIFY.concat(CLD && store && store.cloud && !RO ? ['viewer'] : []).map(function (k) { return row(T('nt_' + k), '', '<button type="button" class="swt" role="switch" aria-checked="' + notifyOn(k) + '" aria-label="' + h('nt_' + k) + '" data-act="notif" data-k="' + k + '"><i></i></button>'); }).join(''), note(store && store.cloud ? 'set_notify_note_cloud' : 'set_notify_note'))) +
+        (RO ? '' : grp('set_g_notify', NOTIFY.concat(CLD && store && store.cloud && !RO ? ['viewer'] : []).map(function (k) { return row(T('nt_' + k), '', '<button type="button" class="swt" role="switch" aria-checked="' + notifyOn(k) + '" aria-label="' + h('nt_' + k) + '" data-act="notif" data-k="' + k + '"><i></i></button>'); }).join(''), note(CLD ? 'set_notify_note_cloud' : 'set_notify_note'))) +
         grp('set_g_data',
           tap('export-xlsx', 'sheet', 'in', 'set_export_xlsx', 'set_export_xlsx_d') +
           tap('export-cash', 'swap', 'acc', 'set_export_cash', 'set_export_cash_d') +

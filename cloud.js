@@ -54,7 +54,7 @@
         list.push({ id: d.id, mine: d.id === uid, name: String(st.company || b.name || ''), owner: b.owner, members: b.members || [], viewers: b.viewers || [], memberInfo: b.memberInfo || {}, joinCode: b.joinCode || '' });
       });
       list.sort(function (a, b) { return (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (a.name < b.name ? -1 : 1); });
-      CL.books = list; CL.booksKnown = true; emit();
+      CL.books = list; CL.booksKnown = true; CL.error = null; emit();
     }, function (e) { CL.error = e; CL.booksKnown = true; emit(); });
   }
   /* One sign-in at a time, in a pop-up window. The page-redirect way is only the fall-back: it does not work in an
