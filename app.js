@@ -48,6 +48,9 @@
   function hasData() { return S.projects.length || S.parties.length || S.docs.length || S.pays.length; }
   function hasDemo() { return COLLS.some(function (c) { return S[c].some(function (o) { return o.demo; }); }); }
   function allConfirmed() { return COLLS.every(function (c) { return boot.confirmed[c]; }); }
+  /* the app's own mark, the same drawing as its icon (icon.svg) */
+  var BRAND = '<svg viewBox="0 0 1024 1024" aria-hidden="true"><defs><linearGradient id="bm-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#457af7"/><stop offset="1" stop-color="#173ab0"/></linearGradient></defs><rect width="1024" height="1024" rx="228" fill="url(#bm-g)"/><g transform="translate(512 512) scale(1.12) translate(-538 -542)"><rect x="222" y="190" width="460" height="640" rx="64" fill="#0a1c60" opacity=".22"/><rect x="222" y="166" width="460" height="640" rx="64" fill="#fff"/><rect x="282" y="244" width="230" height="36" rx="18" fill="#bfcffb"/><rect x="282" y="312" width="150" height="36" rx="18" fill="#dbe4fd"/><rect x="282" y="586" width="92" height="150" rx="22" fill="#9cb7fa"/><rect x="402" y="500" width="92" height="236" rx="22" fill="#5a86f6"/><rect x="522" y="414" width="92" height="322" rx="22" fill="#1f52e0"/><circle cx="690" cy="760" r="164" fill="#1c44c4"/><circle cx="690" cy="760" r="138" fill="#f7b733"/><circle cx="690" cy="760" r="112" fill="none" stroke="#ffd97a" stroke-width="8"/><path d="M628 764l44 44 84-92" fill="none" stroke="#fff" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/></g></svg>';
+  (function () { var m = document.querySelector('.brand .brand-mark'); if (m) { m.classList.add('logo'); m.innerHTML = BRAND; } })();
   function route() {
     var x = (location.hash || '').replace(/^#/, '');
     if (/^p-/.test(x)) return { name: 'project', id: x.slice(2) };
@@ -432,7 +435,7 @@
 
   function viewOverview() {
     var t = C.total;
-    var x = '<div class="head top"><span class="brand-mark only-mobile" aria-hidden="true">' + ic('bars') + '</span><div class="head-t"><h1>' + esc(appName()) + '</h1><div class="sub">' + h('today', fdate(C.today)) + '</div></div>' + gearBtn() + '</div>';
+    var x = '<div class="head top"><span class="brand-mark logo only-mobile" aria-hidden="true">' + BRAND + '</span><div class="head-t"><h1>' + esc(appName()) + '</h1><div class="sub">' + h('today', fdate(C.today)) + '</div></div>' + gearBtn() + '</div>';
     if (!hasData()) return x + viewWelcome();
     var openClaims = S.docs.filter(function (d) { return d.type === 'claim' && C.docView[d.id].status !== 'paid'; }).length;
     var openBills = S.docs.filter(function (d) { return d.type === 'bill' && C.docView[d.id].status !== 'paid'; }).length;
@@ -604,6 +607,7 @@
       else if (!want && store && store.cloud) useStore(localStore());
       if (pendingJoin && !cloudBusy) { var code = pendingJoin; pendingJoin = ''; try { localStorage.removeItem('acct.join'); } catch (e) { /* private mode */ } joinBooks(code); }
     }
+    navAvatar();
     if (sheetState && sheetState.type === 'account') accountSheet(); else if (sheetState && sheetState.type === 'settings') settingsSheet();
     queueRender();
   }
@@ -672,11 +676,33 @@
       pushBusy = false; settingsRefresh(); toast(T(r === 'on' ? 'push_on_toast' : r === 'blocked' ? 'push_blocked' : 'push_off_toast'), r === 'blocked', 5000);
     }, function () { pushBusy = false; settingsRefresh(); toast(T('push_fail'), true, 6000); });
   }
+  /* The signed-in person's Google picture. The first letter of their name sits under it, so someone with no picture,
+     or a picture that did not load (offline), still sees something of their own and never a broken image. */
+  var avBad = {}, NAV_GEAR = null;
+  function avatar(u, cls) {
+    var n = String(u.name || u.email || '').trim(), ini = n ? n.charAt(0).toUpperCase() : '';
+    return '<span class="av' + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + (ini ? '<span class="av-i">' + esc(ini) + '</span>' : ic('users')) +
+      (u.photo && !avBad[u.photo] ? '<img class="av-img" src="' + esc(u.photo) + '" alt="" referrerpolicy="no-referrer" decoding="async">' : '') + '</span>';
+  }
+  document.addEventListener('error', function (e) {
+    var t = e.target; if (!t || !t.classList || !t.classList.contains('av-img')) return;
+    avBad[t.getAttribute('src')] = 1; if (t.parentNode) t.parentNode.removeChild(t);
+  }, true);
+  window.addEventListener('online', function () { avBad = {}; navAvatar(true); });
+  /* the Settings place in the menu: the gear when signed out, the person's picture when signed in */
+  function navAvatar(again) {
+    var ni = document.querySelector('.nav-btn[data-act="settings"] .ni'); if (!ni) return;
+    if (NAV_GEAR === null) NAV_GEAR = ni.innerHTML;
+    var u = CLD ? CLD.user() : null, key = u ? (u.photo || '') + '|' + (u.name || u.email || '') : '';
+    if (!again && ni.getAttribute('data-av') === key) return;
+    ni.setAttribute('data-av', key);
+    ni.innerHTML = u ? avatar(u, 'nav-av') : NAV_GEAR;
+  }
   function accountRow() {   /* the row at the top of Settings */
     var u = CLD.user(), b = curBook();
     if (!CLD.known()) return '<div class="set-r tap"><span class="dot ink">' + ic('users') + '</span><span class="set-t"><b>' + h('cl_account') + '</b><span class="d">' + h('cl_loading') + '</span></span></div>';
     if (!u) return '<button type="button" class="set-r tap" data-act="account"><span class="dot acc">' + ic('users') + '</span><span class="set-t"><b>' + h('cl_sign_in') + '</b><span class="d">' + h('cl_sign_in_d') + '</span></span><span class="set-a">' + ic('chev') + '</span></button>';
-    return '<button type="button" class="set-r tap" data-act="account"><span class="dot acc">' + ic('users') + '</span><span class="set-t"><b>' + esc(u.name || u.email) + '</b><span class="d">' + esc(b ? (b.mine ? T('cl_role_owner') : T('cl_role_viewer', b.name || T('cl_books_unnamed'))) : T('cl_no_books')) + '</span></span><span class="set-a">' + ic('chev') + '</span></button>';
+    return '<button type="button" class="set-r tap" data-act="account">' + avatar(u) + '<span class="set-t"><b>' + esc(u.name || u.email) + '</b><span class="d">' + esc(b ? (b.mine ? T('cl_role_owner') : T('cl_role_viewer', b.name || T('cl_books_unnamed'))) : T('cl_no_books')) + '</span></span><span class="set-a">' + ic('chev') + '</span></button>';
   }
   function accountSheet() {
     var u = CLD.user(), x = '', why = cloudWhy || cloudSetupMsg(CLD.error());
@@ -689,7 +715,7 @@
     var books = CLD.books(), own = books.filter(function (b) { return b.mine; })[0], cur = curBook(), n = localCount();
     var hadNew = own && viewersNew().length;
     if (own) { try { localStorage.setItem('acct.viewerseen', String(Date.now())); } catch (e) { /* private mode */ } }
-    x += '<div class="acct-me"><span class="dot acc">' + ic('users') + '</span><span><b>' + esc(u.name || '') + '</b><span class="d">' + esc(u.email || '') + '</span></span></div>';
+    x += '<div class="acct-me">' + avatar(u) + '<span><b>' + esc(u.name || '') + '</b><span class="d">' + esc(u.email || '') + '</span></span></div>';
     if (books.length) x += '<section class="set-g"><h3 class="set-h">' + h('cl_books') + '</h3><div class="set-c">' + books.map(function (b) {
       var on = cur && cur.id === b.id;
       return '<button type="button" class="set-r tap" data-act="cl-open" data-id="' + esc(b.id) + '" aria-pressed="' + on + '"><span class="dot ' + (b.mine ? 'acc' : 'ink') + '">' + ic(b.mine ? 'proj' : 'lock') + '</span><span class="set-t"><b>' + esc(b.name || T('cl_books_unnamed')) + '</b><span class="d">' + h(b.mine ? 'cl_chip_owner' : 'cl_chip_viewer') + '</span></span>' + (on ? '<span class="vchip ok">' + ic('check') + h('cl_open_now') + '</span>' : '<span class="set-a">' + ic('chev') + '</span>') + '</button>';

@@ -205,7 +205,7 @@
     known: function () { return CL.known; },
     booksKnown: function () { return CL.booksKnown; },
     error: function () { return CL.error; },
-    user: function () { return CL.user ? Object.assign({ uid: CL.user.uid }, me()) : null; },
+    user: function () { return CL.user ? Object.assign({ uid: CL.user.uid, photo: CL.user.photoURL || '' }, me()) : null; },
     books: function () { return CL.books.slice(); },
     push: push,
     signIn: signIn, signOut: signOut, createOwn: createOwn, newCode: newCode, join: join, drop: drop, openStore: openStore, okCode: okCode,

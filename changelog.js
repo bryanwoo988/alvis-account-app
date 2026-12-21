@@ -1,7 +1,12 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.9.0';
-window.APP_DATE = '2026-12-21T23:29Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.9.1';
+window.APP_DATE = '2026-12-21T23:42Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.9.1', date: '2026-12-22', items: {
+    zh: ['新的 app 图标：一页账、往上的柱子、一个打勾的硬币。加到手机主画面和浏览器分页上都是这个图标。', '把 app 的网址发给别人时，聊天软件会显示预览图、app 的名字和一句介绍。', '登入之后，选单里的「设定」和设定里的账号那一格会显示你的 Google 头像。'],
+    en: ['A new app icon: a ledger page, rising bars and a ticked coin. It shows on the phone\'s Home Screen and on the browser tab.', 'When you send the app\'s address to someone, chat apps now show a preview picture, the app\'s name and a line about it.', 'After you sign in, Settings in the menu and the account row in Settings show your Google picture.'],
+    ms: ['Ikon aplikasi baharu: satu halaman lejar, bar menaik dan syiling bertanda. Ia dipapar di Skrin Utama telefon dan pada tab pelayar.', 'Apabila anda menghantar alamat aplikasi kepada seseorang, aplikasi sembang kini memaparkan gambar pratonton, nama aplikasi dan satu baris tentangnya.', 'Selepas log masuk, Tetapan dalam menu dan baris akaun dalam Tetapan memaparkan gambar Google anda.']
+  } },
   { v: '1.9.0', date: '2026-12-22', items: {
     zh: ['手机通知：登入后，在设定的「通知」里打开「这台手机的通知」。iPhone 要先把 app 加到主画面，再从主画面打开。', '到期的事每天早上 9 点通知一次：要收的 Claim、要付的账单、Retention、欠款到了提醒金额、自己设的提醒。', '有人在十分钟之后修改或删除账目，被邀请来看的人会马上收到通知；有人用邀请码加入，写账的人会马上收到通知。'],
     en: ['Notifications on the phone: after signing in, turn on "Notifications on this phone" under Notifications in Settings. On iPhone, first add the app to the Home Screen and open it from there.', 'What is due is sent once each morning at 9:00: claims to collect, bills to pay, retention, an amount owed that reached your figure, and your own reminders.', 'When an entry is edited or deleted after its ten minutes, the people invited to view are told at once. When someone joins with the invitation code, the owner is told at once.'],
