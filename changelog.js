@@ -1,0 +1,19 @@
+/* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
+window.APP_VERSION = '1.2.0';
+window.CHANGELOG = [
+  { v: '1.2.0', date: '2026-12-21', items: {
+    zh: ['界面全部重新设计：总览一张大卡片看赚多少、要收、要付、Retention。', '每个 Project 一条进度条：已收、已 Claim 未收、还没 Claim。', '钱花在哪里用圆环图，收和付用柱状图。', '四个快捷按钮：收钱、付钱、开 Claim、记账单。', 'Retention 用时间线显示几时可以收回。', 'Supplier / Contractor 显示已付几 %，进出记录改成一行一笔。'],
+    en: ['The whole interface is redesigned: one card on the overview shows profit, to collect, to pay and retention.', 'One bar for each project: received, claimed and not in yet, not yet claimed.', 'A ring chart for where the money went, and bars for money in and out.', 'Four shortcuts: receive, pay, claim, bill.', 'Retention shows on a timeline when it comes back.', 'Suppliers and contractors show the % paid, and the statement is one line per entry.'],
+    ms: ['Seluruh antara muka direka semula: satu kad di ringkasan menunjukkan untung, perlu dikutip, perlu dibayar dan retention.', 'Satu bar bagi setiap projek: diterima, dituntut tetapi belum masuk, belum dituntut.', 'Carta gelang untuk ke mana wang dibelanjakan, dan bar untuk wang masuk dan keluar.', 'Empat pintasan: terima, bayar, claim, bil.', 'Retention ditunjukkan pada garis masa bila ia boleh dituntut.', 'Pembekal dan kontraktor menunjukkan % dibayar, dan penyata satu baris bagi setiap rekod.']
+  } },
+  { v: '1.1.0', date: '2026-12-21', items: {
+    zh: ['三种语言：中文、English、Bahasa Melayu。', '八种外观：4 个浅色、4 个深色，可以跟随手机。', '每个 Supplier / Contractor 的进、出、余额，和进出记录。', '成本分类：材料、机械、管理费（工钱）、Contractor 工程、其他。看得到钱花在哪里。', '每个 Project 赚多少，和分几 % 是多少（默认 5%）。', 'Retention 默认完工后 6 个月收回，可以加到手机日历提醒。', '收账提醒金额：客户欠到你设的数目就提醒。', '读 LOA / Agreement，帮你填 Project 资料（要在 Claude 里打开）。', '导出 Excel 和 CSV，下载备份档。', '版本记录，和用 QR code 分享 App。'],
+    en: ['Three languages: 中文, English, Bahasa Melayu.', 'Eight looks: 4 light and 4 dark, and it can follow your phone.', 'In, out and balance for each supplier and contractor, with a statement.', 'Cost categories: materials, machinery, management fee (wages), contractor work, other. See where the money went.', 'Profit for each project, and what a share of it comes to (5% unless you change it).', 'Retention is released 6 months after completion unless you change it, and can be added to your phone calendar.', 'Collection reminder amount: a reminder when a client owes the figure you set.', 'Read an LOA or agreement to fill in the project (when opened inside Claude).', 'Export to Excel and CSV, and download a backup file.', 'Version history, and sharing the app by QR code.'],
+    ms: ['Tiga bahasa: 中文, English, Bahasa Melayu.', 'Lapan rupa: 4 cerah dan 4 gelap, dan boleh ikut telefon.', 'Masuk, keluar dan baki bagi setiap pembekal dan kontraktor, dengan penyata.', 'Kategori kos: bahan, jentera, yuran pengurusan (upah), kerja kontraktor, lain-lain. Lihat ke mana wang dibelanjakan.', 'Untung setiap projek, dan jumlah bahagiannya (5% melainkan diubah).', 'Retention dilepaskan 6 bulan selepas siap melainkan diubah, dan boleh ditambah ke kalendar telefon.', 'Jumlah peringatan kutipan: peringatan apabila klien berhutang sebanyak angka yang ditetapkan.', 'Baca LOA atau perjanjian untuk mengisi projek (apabila dibuka dalam Claude).', 'Eksport ke Excel dan CSV, dan muat turun fail sandaran.', 'Sejarah versi, dan kongsi aplikasi dengan kod QR.']
+  } },
+  { v: '1.0.0', date: '2026-12-21', items: {
+    zh: ['第一个版本：Project、Claim、账单、收款、付款，和 retention 几时可以收回。'],
+    en: ['First version: projects, claims, bills, money received and paid, and when retention comes back.'],
+    ms: ['Versi pertama: projek, claim, bil, wang diterima dan dibayar, dan bila retention boleh dituntut.']
+  } }
+];

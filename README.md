@@ -1,0 +1,33 @@
+# Accounting App (做账 App)
+
+Project accounts for a contracting company: projects, progress claims, bills from suppliers and
+contractors, money in and out, where the money was spent, profit and a share of it, and when
+retention money comes back. Chinese, English and Bahasa Melayu.
+
+Plain HTML, CSS and JavaScript. No build step: open `index.html` from any static host.
+
+Hosted with GitHub Pages from the `main` branch: https://bryanwoo988.github.io/alvis-account-app/
+
+## Files
+
+- `index.html`: the page, and the small script that applies the look before the page draws.
+- `styles.css`: all styles. Eight looks (4 light, 4 dark) are sets of colour tokens at the top.
+- `i18n.js`: every word, as `key: [中文, English, Bahasa Melayu]`.
+- `core.js`: the calculations (retention schedule, profit, balances, follow-ups, CSV). No DOM, runs in Node.
+- `app.js`: screens, forms, storage, exports.
+- `changelog.js`: the version number and the version history shown in Settings.
+- `config.js`: `APP_SHARE_URL`, the address the QR code points to.
+- `vendor/`: `qrcode.js` (qrcode-generator, MIT) and `exceljs.min.js` (ExcelJS, MIT), loaded only when used.
+- `sw.js`, `manifest.webmanifest`, `icon.svg`: install to the home screen and work offline.
+
+## Where the data is kept
+
+On its own web address the app keeps the books in that browser only (`localStorage`). Nothing is sent
+anywhere. Settings has a backup file to download and restore. There is no sign-in and no sync between
+devices. Inside Claude the same code keeps the books in the page's own store instead.
+
+Reading an LOA or agreement needs Claude, so it only works when the page is opened inside Claude.
+
+## When you change something
+
+Add a line to `changelog.js`, raise `APP_VERSION`, and raise `CACHE` in `sw.js`.
