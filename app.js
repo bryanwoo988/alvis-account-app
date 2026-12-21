@@ -3,10 +3,11 @@
   'use strict';
   var K = window.AcctCore, I18N = window.AcctI18n;
   var COLLS = ['projects', 'parties', 'docs', 'pays'];
+  var ALLC = COLLS.concat(['log']);   /* log = the change history: lines are only ever added */
   var LANGS = ['zh', 'en', 'ms'];
-  var S = { projects: [], parties: [], docs: [], pays: [], settings: {} };
+  var S = { projects: [], parties: [], docs: [], pays: [], log: [], settings: {} };
   var C = K.compute(S);
-  var ui = { ledgerTab: 'cash', dir: 'all', proj: 'all', q: '', partyKind: 'all' };
+  var ui = { ledgerTab: 'cash', dir: 'all', proj: 'all', q: '', partyKind: 'all', logf: 'all' };
   var boot = { got: {}, confirmed: {}, slow: false, error: '', mode: 'loading' };
   var store = null, downloads = null, sampleFn = null, sheetState = null, pendingForm = null, loaCtl = null;
   var lang = 'en', langLocal = false, themeLocal = false; /* English until someone picks another language */
@@ -104,8 +105,8 @@
     qr: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 19h1"/>'
   };
   function ic(n) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + I[n] + '</svg>'; }
-  function toast(msg, bad, ms) {
-    var t = $('toast'); t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false;
+  function toast(msg, bad, ms, btn) {
+    var t = $('toast'); t.textContent = msg; if (btn) t.insertAdjacentHTML('beforeend', btn); t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false;
     clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, ms || (bad ? 5000 : 2400));
   }
 
@@ -130,10 +131,10 @@
   function localStore() {
     var key = 'acct.books.v1', data, cb;
     try { data = JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { data = {}; }
-    COLLS.forEach(function (c) { data[c] = data[c] || []; }); data.settings = data.settings || {};
+    ALLC.forEach(function (c) { data[c] = data[c] || []; }); data.settings = data.settings || {};
     function persist() { try { localStorage.setItem(key, JSON.stringify(data)); } catch (e) { /* private mode */ } }
     return {
-      start: function (onData, onSettings) { cb = onData; this.cs = onSettings; COLLS.forEach(function (c) { onData(c, data[c].slice(), true); }); onSettings(data.settings); },
+      start: function (onData, onSettings) { cb = onData; this.cs = onSettings; ALLC.forEach(function (c) { onData(c, data[c].slice(), true); }); onSettings(data.settings); },
       put: function (c, o) { var i = data[c].findIndex(function (x) { return x.id === o.id; }); if (i < 0) data[c].push(o); else data[c][i] = o; persist(); cb(c, data[c].slice(), true); return Promise.resolve(); },
       del: function (c, id) { data[c] = data[c].filter(function (x) { return x.id !== id; }); persist(); cb(c, data[c].slice(), true); return Promise.resolve(); },
       setSettings: function (s) { data.settings = s; persist(); this.cs(s); return Promise.resolve(); }
@@ -143,7 +144,7 @@
     var base = 'acct/main';
     return {
       start: function (onData, onSettings, onError) {
-        COLLS.forEach(function (c) {
+        ALLC.forEach(function (c) {
           db.collection(base + '/' + c).onSnapshot(function (snap) {
             var items = snap.docs.map(function (d) { var o = Object.assign({}, d.data()); o.id = d.id; return o; });
             onData(c, items, !snap.metadata.fromCache);
@@ -156,6 +157,145 @@
       setSettings: function (s) { return db.doc(base).set(s); }
     };
   }
+
+  /* ---------- change history ----------
+     Every entry added, edited or deleted leaves a line in S.log. Lines are only added; nothing in the app edits or removes them.
+     The one exception is the first ten minutes of a new entry: it can be corrected or undone, and that does not count as an edit. */
+  var UNDO_MS = 10 * 60 * 1000;
+  var LOG_SKIP = { id: 1, createdAt: 1, updatedAt: 1, demo: 1, loaNote: 1, dir: 1, type: 1 };
+  var LOG_ORDER = ['name', 'client', 'kind', 'projectId', 'partyId', 'docId', 'ref', 'date', 'amount', 'retention', 'cat', 'dueDate', 'desc', 'note', 'phone', 'contract', 'startDate', 'cpcDate', 'retPct', 'retCapPct', 'halfAtCpc', 'dlpMonths', 'termDays', 'sharePct', 'triggerAmount', 'status'];
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function byId(coll, id) { return S[coll].filter(function (x) { return x.id === id; })[0] || null; }
+  function addLine(rid) { return S.log.filter(function (l) { return l.rid === rid && l.act === 'add'; })[0] || null; }
+  function fresh(o) { return !!(o && o.createdAt && !o.demo && Date.now() - o.createdAt < UNDO_MS && addLine(o.id)); }
+  function minsLeft(o) { return Math.max(1, Math.ceil((UNDO_MS - (Date.now() - o.createdAt)) / 60000)); }
+  function anyFresh() { return COLLS.some(function (c) { return S[c].some(fresh); }); }
+  function recKind(coll, o) { return coll === 'pays' ? (o.dir === 'in' ? 'receive' : 'pay') : coll === 'docs' ? (o.type === 'claim' ? 'claim' : 'bill') : coll === 'projects' ? 'project' : 'party'; }
+  function refName(f, id) {
+    if (!id) return '';
+    var o = byId(f === 'projectId' ? 'projects' : f === 'partyId' ? 'parties' : 'docs', id);
+    return o ? (f === 'docId' ? (o.ref || (o.type === 'claim' ? 'Claim' : T('bill'))) : o.name) || '' : '';
+  }
+  function logNames(o) { return { project: refName('projectId', o.projectId), party: refName('partyId', o.partyId), doc: refName('docId', o.docId) }; }
+  function logDiff(a, b) {
+    var keys = {}, out = []; Object.keys(a).concat(Object.keys(b)).forEach(function (k) { if (!LOG_SKIP[k]) keys[k] = 1; });
+    Object.keys(keys).forEach(function (k) {
+      var x = a[k] == null ? '' : a[k], y = b[k] == null ? '' : b[k];
+      if (String(x) === String(y)) return;
+      var c = { f: k, a: x, b: y };
+      if (k === 'projectId' || k === 'partyId' || k === 'docId') { c.an = refName(k, x); c.bn = refName(k, y); }
+      out.push(c);
+    });
+    return out;
+  }
+  function logWrite(e) {
+    if (!store) return noStore();
+    e.id = K.newId('h'); e.at = Date.now(); e.by = '';
+    return store.put('log', clone(e)).catch(fail);
+  }
+  /* save and remove are what the forms use: they write the entry and the history line that goes with it */
+  function save(coll, obj) {
+    var prev = byId(coll, obj.id);
+    if (!prev) return put(coll, obj).then(function () { return logWrite({ act: 'add', coll: coll, rid: obj.id, kind: recKind(coll, obj), snap: obj, names: logNames(obj), demo: !!obj.demo }); });
+    if (fresh(prev)) {   // still inside the ten minutes: a correction, so the "added" line simply shows the corrected entry
+      return put(coll, obj).then(function () { var l = addLine(obj.id); if (l && store) return store.put('log', clone(Object.assign({}, l, { kind: recKind(coll, obj), snap: obj, names: logNames(obj) }))).catch(fail); });
+    }
+    var ch = logDiff(prev, obj); if (!ch.length) return put(coll, obj);
+    return logWrite({ act: 'edit', coll: coll, rid: obj.id, kind: recKind(coll, obj), snap: Object.assign({}, obj), ch: ch, names: logNames(obj), demo: !!obj.demo }).then(function () { return put(coll, obj); });
+  }
+  function remove(coll, id) {
+    var prev = byId(coll, id); if (!prev) return del(coll, id);
+    if (fresh(prev)) { var l = addLine(id); return del(coll, id).then(function () { if (l && store) return store.del('log', l.id).catch(fail); }); }   // undone: as if it was never added
+    return logWrite({ act: 'del', coll: coll, rid: id, kind: recKind(coll, prev), snap: prev, names: logNames(prev), demo: !!prev.demo }).then(function () { return del(coll, id); });
+  }
+  function ftime(ms) { var d = new Date(ms), z = function (n) { return ('0' + n).slice(-2); }; return z(d.getDate()) + '/' + z(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
+  function fieldVal(f, v, nm, coll) {
+    if (f === 'amount' || f === 'contract' || f === 'retention' || f === 'triggerAmount') return K.fmtNum(K.num(v));
+    if (f === 'date' || /Date$/.test(f)) return v ? fdate(v) || String(v) : '—';
+    if (f === 'projectId') return nm || refName(f, v) || (v ? '?' : T('company_cost'));
+    if (f === 'partyId' || f === 'docId') return nm || refName(f, v) || (v ? '?' : '—');
+    if (f === 'cat') return v ? catName(v, '') : '—';
+    if (f === 'kind') return coll === 'parties' ? kindName(v) : ({ claim: 'Claim', retention: T('pl_ret'), other: T('pl_other'), bill: T('pl_bill'), direct: T('direct_short') }[v] || String(v || '—'));
+    if (f === 'status') return v ? T('ps_' + v) : '—';
+    if (f === 'halfAtCpc') return T(v === true || v === 'true' ? 'lg_yes' : 'lg_no');
+    if (/Pct$/.test(f)) return v === '' || v == null ? '—' : v + '%';
+    return v === '' || v == null ? '—' : String(v);
+  }
+  function fieldName(f) { var k = 'lgf_' + f, t = T(k); return t === k ? f : t; }
+  function chLines(l) {
+    return (l.ch || []).map(function (c) { return '<span class="lg-c"><i>' + esc(fieldName(c.f)) + '</i> ' + esc(fieldVal(c.f, c.a, c.an, l.coll)) + ' → <b>' + esc(fieldVal(c.f, c.b, c.bn, l.coll)) + '</b></span>'; }).join('') + (l.via === 'import' ? '<span class="lg-c">' + h('lg_via_import') + '</span>' : '');
+  }
+  function logWhat(l) {
+    if (l.act === 'import') return T('lg_a_import');
+    var s = l.snap || {}, n = l.names || {}, d = '';
+    if (l.coll === 'projects' || l.coll === 'parties') d = s.name;
+    else if (l.kind === 'claim') d = s.ref;
+    else if (l.kind === 'bill') d = [n.party || refName('partyId', s.partyId), s.ref].filter(Boolean).join(' · ');
+    else if (l.kind === 'receive') d = n.doc || refName('docId', s.docId) || (s.kind === 'retention' ? T('pl_ret') : T('pl_other'));
+    else d = n.party || refName('partyId', s.partyId) || (s.cat ? catName(s.cat, '') : '');
+    return T('lg_k_' + l.kind) + (d ? ' · ' + d : '');
+  }
+  var LOG_CLS = { add: 'in', edit: 'ret', del: 'out', 'import': 'acc' }, LOG_IC = { add: 'plus', edit: 'edit', del: 'trash', 'import': 'ul' };
+  function logRow(l) {
+    var s = l.snap || {}, n = l.names || {}, imp = l.act === 'import';
+    var amt = imp ? '' : (l.coll === 'docs' || l.coll === 'pays' ? K.fmtNum(s.amount) : (l.coll === 'projects' && K.num(s.contract) > 0 ? K.fmtNum(s.contract) : ''));
+    var sub = [ftime(l.at)]; if (imp) sub.push(T('lg_import_n', l.n || 0, l.replaced || 0)); else if (l.coll === 'docs' || l.coll === 'pays') sub.push(n.project || refName('projectId', s.projectId) || T('company_cost'));
+    return '<div class="row lgrow"' + (imp ? '' : ' role="button" tabindex="0" data-act="log-open" data-id="' + esc(l.id) + '"') + '><span class="dot ' + LOG_CLS[l.act] + '">' + ic(LOG_IC[l.act]) + '</span><span class="main"><span class="t">' + esc(logWhat(l)) + '</span><span class="s">' + esc(sub.join(' · ')) + '</span>' +
+      (l.ch && l.ch.length ? '<span class="lg-cs">' + chLines(l) + '</span>' : '') + '<span class="chips"><span class="chip ' + LOG_CLS[l.act] + '">' + h('lg_a_' + l.act) + '</span></span></span>' + (amt ? '<span class="amt"><b class="num">' + amt + '</b></span>' : '') + '</div>';
+  }
+  function logList() {
+    var q = ui.q.trim().toLowerCase(), all = S.log.slice().sort(function (a, b) { return b.at - a.at; });
+    var list = all.filter(function (l) {
+      if (ui.logf !== 'all' && l.act !== ui.logf) return false;
+      var s = l.snap || {};
+      if (ui.proj !== 'all' && !(l.coll === 'projects' ? l.rid === ui.proj : (ui.proj === '__co' ? (l.coll === 'docs' || l.coll === 'pays') && !s.projectId : s.projectId === ui.proj))) return false;
+      return !q || [logWhat(l), (l.names || {}).project, s.amount, s.note, s.desc].join(' ').toLowerCase().indexOf(q) >= 0;
+    });
+    var x = '<div class="recnote">' + ic('lock') + '<span>' + h('lg_note') + (inClaude ? '' : ' ' + h('lg_note_local')) + '</span></div><div class="count-line">' + h('lg_n', list.length) + '</div>';
+    if (!list.length) return x + '<div class="card">' + emptyBox('clock', h(all.length ? 'none_match' : 'lg_none')) + '</div>';
+    var rows = '', last = '';
+    list.forEach(function (l) { var d = K.todayISO(new Date(l.at)); if (d !== last) { last = d; rows += '<div class="month"><span>' + esc(fdate(d)) + '</span></div>'; } rows += logRow(l); });
+    return x + '<div class="card"><div class="rows">' + rows + '</div></div>';
+  }
+  function histRow(l) { return '<div class="hist-r"><i class="hist-d ' + l.act + '"></i><div class="hist-m"><div class="hist-t"><b>' + h('lg_a_' + l.act) + '</b><span class="num">' + esc(ftime(l.at)) + '</span></div>' + chLines(l) + '</div></div>'; }
+  function histBlock(coll, rid) {
+    var ls = S.log.filter(function (l) { return l.rid === rid; }).sort(function (a, b) { return a.at - b.at; }), rec = byId(coll, rid), x = '';
+    if (!ls.some(function (l) { return l.act === 'add'; }) && rec && rec.createdAt) x += histRow({ act: 'add', at: rec.createdAt });
+    ls.forEach(function (l) { x += histRow(l); });
+    return x ? '<div class="hist"><div class="hist-h">' + h('lg_hist') + '</div>' + x + '</div>' : '';
+  }
+  var LOG_EDIT = { receive: 'edit-receive', pay: 'edit-pay', claim: 'edit-claim', bill: 'edit-bill', project: 'edit-project', party: 'edit-party' };
+  function logSheet(id) {
+    var l = S.log.filter(function (o) { return o.id === id; })[0]; if (!l) return;
+    var s = l.snap || {}, n = l.names || {}, nm = { projectId: n.project, partyId: n.party, docId: n.doc }, rows = '';
+    LOG_ORDER.concat(Object.keys(s).filter(function (k) { return LOG_ORDER.indexOf(k) < 0; })).forEach(function (k) {
+      if (LOG_SKIP[k] || !(k in s)) return; var v = s[k];
+      if ((v === '' || v == null) && k !== 'projectId') return;
+      if (k === 'projectId' && l.coll !== 'docs' && l.coll !== 'pays') return;
+      rows += '<div class="line"><span>' + esc(fieldName(k)) + '</span><b>' + esc(fieldVal(k, v, nm[k], l.coll)) + '</b></div>';
+    });
+    var live = byId(l.coll, l.rid);
+    openSheet({ title: logWhat(l), body: '<div class="lg-top"><span class="chip ' + LOG_CLS[l.act] + '">' + h('lg_a_' + l.act) + '</span><span class="num">' + esc(ftime(l.at)) + '</span></div>' +
+      (live ? '' : '<p class="confirm-text">' + h('lg_gone') + '</p>') + '<div class="lg-snap">' + rows + '</div>' + histBlock(l.coll, l.rid) +
+      (live && LOG_EDIT[l.kind] ? '<div class="menu" style="margin-top:16px"><button type="button" class="btn block" data-act="' + LOG_EDIT[l.kind] + '" data-id="' + esc(l.rid) + '" style="justify-content:center">' + h('lg_open') + '</button></div>' : '') });
+  }
+  function undoChip(o) { return fresh(o) ? '<span class="chip ret">' + h('undo_chip', minsLeft(o)) + '</span>' : ''; }
+  /* asks before a delete; inside the ten minutes it is an undo and says so */
+  function delAsk(rec, title, text, run) {
+    if (fresh(rec)) confirmSheet(T('undo_title'), T('undo_text'), T('undo_btn'), run, T('undone'));
+    else confirmSheet(title, text + ' ' + T('del_logged'), T('delete'), run);
+  }
+  function recOf(o) {
+    var m = o && o.type ? { receive: 'pays', pay: 'pays', claim: 'docs', bill: 'docs', project: 'projects', party: 'parties' }[o.type] : '';
+    var id = m ? (o.ctx && typeof o.ctx === 'object' ? o.ctx.id : o.ctx) : '';
+    var r = id ? byId(m, id) : null; return r ? { coll: m, o: r } : null;
+  }
+  var hadFresh = false;
+  setInterval(function () {   // keeps "minutes left" true while a fresh entry is on screen
+    var f = anyFresh(), a = document.activeElement;
+    if ((f || hadFresh) && !sheetState && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) render();
+    hadFresh = f;
+  }, 30000);
 
   /* ---------- rendering ---------- */
   var renderQueued = false;
@@ -380,14 +520,14 @@
     K.CAT_KEYS.forEach(function (k) { if (d.by[k] > max) max = d.by[k]; });
     K.CAT_KEYS.forEach(function (k) {
       var v = d.by[k], pct = v / d.cost * 100;
-      if (!(v > 0) && k !== 'material' && k !== 'machine' && k !== 'wages') return;
+      if (!(v > 0)) return;
       if (v > 0) { var len = v / d.cost * L; segs += '<circle cx="60" cy="60" r="' + R + '" fill="none" stroke-width="15" style="stroke:var(--' + CAT_C[k] + ')" stroke-dasharray="' + Math.max(0, len - 1.5).toFixed(2) + ' ' + (L - Math.max(0, len - 1.5)).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '"/>'; off += len; }
       rows += '<div class="lg-row"><i class="key" style="background:var(--' + CAT_C[k] + ')"></i><span class="lg-n">' + h('cat_' + k) + '</span><b class="num">' + K.fmtNum(v) + '</b><span class="lg-p">' + pct.toFixed(0) + '%</span></div>';
       bars += '<div class="hb-row"><div class="hb-top"><span class="lg-n">' + h('cat_' + k) + '</span><b class="num">' + K.fmtNum(v) + '</b><span class="lg-p">' + pct.toFixed(0) + '%</span></div><div class="hb"><i style="width:' + (max > 0 ? Math.max(v > 0 ? 1.5 : 0, v / max * 100) : 0).toFixed(1) + '%;background:var(--' + CAT_C[k] + ')"></i></div></div>';
     });
-    if (CH.spend === 'bars') return x + '<div class="hbars" role="img" aria-label="' + h('spend_title') + '">' + bars + '</div>' + line(h('spend_total'), money(d.cost), 'total') + '</div></div>';
+    if (CH.spend === 'bars') return x + '<div class="hbars" role="img" aria-label="' + h('spend_title') + '">' + bars + '</div>' + line(h('spend_total'), money(d.cost), 'total') + '<div class="help">' + h('ch_cost_help') + '</div></div></div>';
     return x + '<div class="donut-wrap"><div class="donut" role="img" aria-label="' + h('spend_title') + '"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="' + R + '" fill="none" stroke-width="15" style="stroke:var(--surface-2)"/><g transform="rotate(-90 60 60)">' + segs + '</g></svg>' +
-      '<div class="donut-c"><span>' + h('spend_total') + '</span><b class="num">' + K.fmtNum(d.cost).replace(/\.\d+$/, '') + '</b></div></div><div class="lg">' + rows + '</div></div></div></div>';
+      '<div class="donut-c"><span>' + h('spend_total') + '</span><b class="num">' + K.fmtNum(d.cost).replace(/\.\d+$/, '') + '</b></div></div><div class="lg">' + rows + '</div></div><div class="help">' + h('ch_cost_help') + '</div></div></div>';
   }
   function flowCard(d) {
     var bs = d.buckets, n = bs.length, net = K.r2(d['in'] - d.out);
@@ -399,7 +539,7 @@
     if (CH.flow === 'bars') {
       var max = Math.max.apply(null, bs.map(function (b) { return Math.max(b['in'], b.out); }).concat([1]));
       return x + '<div class="chart' + (n > 8 ? ' dense' : '') + '" role="img" aria-label="' + h('chart_title') + '">' + bs.map(function (b) {
-        return '<div class="col" title="' + tip(b) + '"><div class="bars"><i class="b in" style="height:' + (b['in'] / max * 100).toFixed(0) + 'px"></i><i class="b out" style="height:' + (b.out / max * 100).toFixed(0) + 'px"></i></div></div>';
+        return '<div class="col" title="' + tip(b) + '"><div class="bars"><i class="b in' + (b['in'] > 0 ? '' : ' z') + '" style="height:' + (b['in'] / max * 100).toFixed(0) + 'px"></i><i class="b out' + (b.out > 0 ? '' : ' z') + '" style="height:' + (b.out / max * 100).toFixed(0) + 'px"></i></div></div>';
       }).join('') + '</div>' + labels + '</div></div>';
     }
     // line charts: one point in the middle of each step, drawn on a 300 x 110 canvas that stretches to the card
@@ -459,7 +599,7 @@
     if (d.desc) sub.push(d.desc);
     if (claim && K.num(d.retention) > 0) sub.push(T('ret_held_n', K.fmtNum(d.retention)));
     var btn = v.status === 'paid' ? '' : (claim ? '<button class="btn small in" data-act="receive" data-doc="' + esc(d.id) + '">' + h('b_receive') + '</button>' : '<button class="btn small out" data-act="pay" data-doc="' + esc(d.id) + '">' + h('b_pay') + '</button>');
-    return '<div ' + rowAttrs(claim ? 'edit-claim' : 'edit-bill', d.id) + '><span class="dot ' + (claim ? 'acc' : 'ink') + '">' + ic(claim ? 'doc' : 'bill') + '</span><span class="main"><span class="t">' + esc(title) + '</span><span class="s">' + esc(sub.join(' · ')) + '</span><span class="chips">' + statusChip(v, d.type) + '</span></span>' +
+    return '<div ' + rowAttrs(claim ? 'edit-claim' : 'edit-bill', d.id) + '><span class="dot ' + (claim ? 'acc' : 'ink') + '">' + ic(claim ? 'doc' : 'bill') + '</span><span class="main"><span class="t">' + esc(title) + '</span><span class="s">' + esc(sub.join(' · ')) + '</span><span class="chips">' + statusChip(v, d.type) + ' ' + undoChip(d) + '</span></span>' +
       '<span class="amt"><b>' + money(d.amount) + '</b>' + (v.status === 'paid' ? '' : '<span>' + h(claim ? 'open_recv_n' : 'open_pay_n', K.fmtNum(v.outstanding)) + '</span>') + btn + '</span></div>';
   }
   function payRow(p, opt) {
@@ -469,7 +609,7 @@
     if (opt && opt.showProject) sub.push(proj ? proj.name : T('company_cost'));
     if (!inn) sub.push(doc ? T('pl_bill') + (doc.ref ? ' ' + doc.ref : '') : catName(p.cat, party && party.kind));
     if (p.note) sub.push(p.note);
-    return '<div ' + rowAttrs(inn ? 'edit-receive' : 'edit-pay', p.id) + '><span class="dot ' + (inn ? (p.kind === 'retention' ? 'ret' : 'in') : 'out') + '">' + ic(inn ? (p.kind === 'retention' ? 'lock' : 'down') : 'up') + '</span><span class="main"><span class="t">' + esc(title) + '</span><span class="s">' + esc(sub.join(' · ')) + '</span></span>' +
+    return '<div ' + rowAttrs(inn ? 'edit-receive' : 'edit-pay', p.id) + '><span class="dot ' + (inn ? (p.kind === 'retention' ? 'ret' : 'in') : 'out') + '">' + ic(inn ? (p.kind === 'retention' ? 'lock' : 'down') : 'up') + '</span><span class="main"><span class="t">' + esc(title) + '</span><span class="s">' + esc(sub.join(' · ')) + '</span>' + (fresh(p) ? '<span class="chips">' + undoChip(p) + '</span>' : '') + '</span>' +
       '<span class="amt"><b class="' + (inn ? 'pos' : 'neg') + '">' + (inn ? '+' : '−') + ' ' + K.fmtNum(p.amount) + '</b></span></div>';
   }
   function retentionBlock(p, sch, compact) {
@@ -551,6 +691,7 @@
     var q = ui.q.trim().toLowerCase();
     var inProj = function (o) { return ui.proj === 'all' || (ui.proj === '__co' ? !C.projById[o.projectId] : o.projectId === ui.proj); };
     var hit = function (parts) { return !q || parts.join(' ').toLowerCase().indexOf(q) >= 0; };
+    if (ui.ledgerTab === 'log') return logList();
     if (ui.ledgerTab === 'cash') {
       var list = S.pays.filter(function (p) {
         if (ui.dir !== 'all' && p.dir !== ui.dir) return false;
@@ -584,9 +725,9 @@
     if (ui.ledgerTab === 'cash' && ui.dir === 'open') ui.dir = 'all';
     if (ui.ledgerTab !== 'cash' && ui.dir !== 'open') ui.dir = 'all';
     var x = head(T('nav_ledger'), '', gearBtn());
-    x += seg('ledger-tab', ui.ledgerTab, [['cash', T('lt_cash')], ['claim', 'Claim'], ['bill', T('bills')]], 'wide');
+    x += seg('ledger-tab', ui.ledgerTab, [['cash', T('lt_cash')], ['claim', 'Claim'], ['bill', T('bills')], ['log', T('lt_log')]], 'wide');
     x += '<div class="filters"><div class="search">' + ic('search') + '<input id="q" type="search" placeholder="' + h('search_ph') + '" value="' + esc(ui.q) + '" aria-label="' + h('search') + '"></div>' +
-      '<div class="filters-2">' + (ui.ledgerTab === 'cash' ? seg('ledger-dir', ui.dir, [['all', T('all')], ['in', T('in')], ['out', T('out')]]) : seg('ledger-dir', ui.dir, [['all', T('all')], ['open', T(ui.ledgerTab === 'claim' ? 'lf_open_claim' : 'lf_open_bill')]])) +
+      '<div class="filters-2">' + (ui.ledgerTab === 'log' ? seg('log-f', ui.logf, [['all', T('all')], ['add', T('lg_a_add')], ['edit', T('lg_a_edit')], ['del', T('lg_a_del')]]) : ui.ledgerTab === 'cash' ? seg('ledger-dir', ui.dir, [['all', T('all')], ['in', T('in')], ['out', T('out')]]) : seg('ledger-dir', ui.dir, [['all', T('all')], ['open', T(ui.ledgerTab === 'claim' ? 'lf_open_claim' : 'lf_open_bill')]])) +
       '<select id="fproj" aria-label="Project"><option value="all">' + h('all_projects') + '</option>' + S.projects.map(function (p) { return '<option value="' + esc(p.id) + '"' + (ui.proj === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '<option value="__co"' + (ui.proj === '__co' ? ' selected' : '') + '>' + h('company_cost') + '</option></select></div></div>';
     return x + '<div id="ledger-list" class="stack">' + ledgerList() + '</div>';
   }
@@ -653,8 +794,9 @@
   function openSheet(o) {
     sheetState = o;
     $('sheet-title').textContent = o.title;
-    $('sheet-body').innerHTML = o.body;
-    $('sheet-foot').innerHTML = (o.onDelete ? '<button type="button" class="btn danger" data-act="sheet-delete">' + h('delete') + '</button>' : '') + (o.onSubmit ? '<button type="submit" class="btn primary">' + esc(o.submitLabel || T('save')) + '</button>' : '');
+    var rec = recOf(o), fr = rec && fresh(rec.o);
+    $('sheet-body').innerHTML = rec ? '<div class="recnote' + (fr ? ' undo' : '') + '">' + ic(fr ? 'clock' : 'lock') + '<span>' + (fr ? h('undo_note', minsLeft(rec.o)) : h('log_note_edit')) + '</span></div>' + o.body + histBlock(rec.coll, rec.o.id) : o.body;
+    $('sheet-foot').innerHTML = (o.onDelete ? '<button type="button" class="btn danger" data-act="sheet-delete">' + h(fr ? 'undo_btn' : 'delete') + '</button>' : '') + (o.onSubmit ? '<button type="submit" class="btn primary">' + esc(o.submitLabel || T('save')) + '</button>' : '');
     $('sheet-foot').hidden = !(o.onDelete || o.onSubmit);
     $('overlay').hidden = false;
     $('sheet-body').scrollTop = 0;
@@ -707,15 +849,18 @@
       var same = S.parties.find(function (p) { return String(p.name).trim().toLowerCase() === name.toLowerCase(); });
       if (same) return Promise.resolve(same.id);
       var np = { id: K.newId('v'), name: name, kind: val('f-newkind') || 'supplier', phone: '', termDays: 30, note: '' };
-      return put('parties', np).then(function () { return np.id; });
+      return save('parties', np).then(function () { return np.id; });
     }
     if (!v && !allowNone) { err('f-party', T('e_party')); return null; }
     err('f-party', ''); return Promise.resolve(v);
   }
   function formKind() { var v = val('f-party'); return v === '__new' ? val('f-newkind') : partyKind(v); }
-  function submitting(p) {
+  function submitting(p, undo) {   /* undo: [collection, id] of an entry that was just added, so the "Saved" line can offer Undo */
     var b = $('sheet-foot').querySelector('.primary'); if (b) b.disabled = true;
-    return p.then(function () { closeSheet(); toast(T('saved')); }, function () { if (b) b.disabled = false; });
+    return p.then(function () {
+      closeSheet(); var u = typeof undo === 'function' ? undo() : undo;
+      if (u) toast(T('saved_undo'), false, 8000, '<button type="button" class="toast-b" data-act="undo-new" data-coll="' + u[0] + '" data-id="' + esc(u[1]) + '">' + h('undo_btn') + '</button>'); else toast(T('saved'));
+    }, function () { if (b) b.disabled = false; });
   }
   function markAuto(id) { var e = $(id); if (!e) return; e.dataset.auto = '1'; var off = function () { e.dataset.auto = ''; }; e.addEventListener('input', off); e.addEventListener('change', off); }
   function setAuto(id, v) { var e = $(id); if (e && e.dataset.auto === '1') e.value = v; }
@@ -745,14 +890,16 @@
         var trig = val('f-trigger') === '' ? 0 : needMoney('f-trigger', true); if (trig === null) return;
         var o = Object.assign({}, p, { id: p.id || K.newId('p'), name: name, client: val('f-client'), contract: contract, startDate: val('f-start'), cpcDate: cpc,
           retPct: Math.min(100, pct('f-retpct', 0)), retCapPct: Math.min(100, pct('f-retcap', 0)), dlpMonths: Math.round(pct('f-dlp', 0)), termDays: Math.round(pct('f-term', 0)), halfAtCpc: $('f-half').checked, sharePct: Math.min(100, pct('f-share', 5)), triggerAmount: trig, note: val('f-note'), loaNote: loaNote });
-        submitting(put('projects', o).then(function () { if (n) go('p-' + o.id); }));
+        submitting(save('projects', o).then(function () { if (n) go('p-' + o.id); }));
       },
       onDelete: n ? null : function () {
         var nd = S.docs.filter(function (d) { return d.projectId === id; }), np = S.pays.filter(function (o) { return o.projectId === id; });
-        confirmSheet(T('del_named', p.name), T('del_project_text', nd.length, np.length), T('del_all'), function () {
-          var jobs = nd.map(function (d) { return function () { return del('docs', d.id); }; }).concat(np.map(function (o) { return function () { return del('pays', o.id); }; }));
-          return runAll(jobs).then(function () { return del('projects', id); }).then(function () { go('projects'); });
-        });
+        var run = function () {
+          var jobs = np.map(function (o) { return function () { return remove('pays', o.id); }; }).concat(nd.map(function (d) { return function () { return remove('docs', d.id); }; }));
+          return runAll(jobs).then(function () { return remove('projects', id); }).then(function () { go('projects'); });
+        };
+        if (fresh(p) && !nd.length && !np.length) confirmSheet(T('undo_title'), T('undo_text'), T('undo_btn'), run, T('undone'));
+        else confirmSheet(T('del_named', p.name), T('del_project_text', nd.length, np.length) + ' ' + T('del_logged'), T('del_all'), run);
       }
     });
   }
@@ -794,15 +941,15 @@
         if (ret > amt) return err('f-ret', T('e_ret_big'));
         var date = needDate('f-date'); if (!date) return;
         var o = Object.assign({}, d || {}, { id: d ? d.id : K.newId('d'), type: 'claim', projectId: p, partyId: '', date: date, ref: val('f-ref'), desc: val('f-desc'), amount: amt, retention: ret, dueDate: K.parseISO(val('f-due')) ? val('f-due') : '' });
-        submitting(put('docs', o));
+        submitting(save('docs', o), n ? ['docs', o.id] : null);
       },
       onDelete: n ? null : function () { deleteDoc(d); }
     });
   }
   function deleteDoc(d) {
     var linked = S.pays.filter(function (o) { return o.docId === d.id; }), c = d.type === 'claim';
-    confirmSheet(T(c ? 'del_claim' : 'del_bill'), linked.length ? T(c ? 'del_claim_text' : 'del_bill_text', linked.length) : T('del_text'), T('delete'), function () {
-      return runAll(linked.map(function (o) { return function () { return del('pays', o.id); }; })).then(function () { return del('docs', d.id); });
+    delAsk(linked.length ? null : d, T(c ? 'del_claim' : 'del_bill'), linked.length ? T(c ? 'del_claim_text' : 'del_bill_text', linked.length) : T('del_text'), function () {
+      return runAll(linked.map(function (o) { return function () { return remove('pays', o.id); }; })).then(function () { return remove('docs', d.id); });
     });
   }
 
@@ -848,9 +995,9 @@
         var t = val('f-target'), amt = needMoney('f-amount'); if (amt === null) return;
         var date = needDate('f-date'); if (!date) return;
         var o = Object.assign({}, e || {}, { id: e ? e.id : K.newId('y'), dir: 'in', kind: /^c:/.test(t) ? 'claim' : (t === 'retention' ? 'retention' : 'other'), projectId: p, partyId: '', docId: /^c:/.test(t) ? t.slice(2) : '', date: date, amount: amt, cat: '', note: val('f-note') });
-        submitting(put('pays', o));
+        submitting(save('pays', o), n ? ['pays', o.id] : null);
       },
-      onDelete: n ? null : function () { confirmSheet(T('del_receipt'), T('del_text'), T('delete'), function () { return del('pays', e.id); }); }
+      onDelete: n ? null : function () { delAsk(e, T('del_receipt'), T('del_text'), function () { return remove('pays', e.id); }); }
     });
   }
 
@@ -880,11 +1027,11 @@
         var amt = needMoney('f-amount'); if (amt === null) return;
         var date = needDate('f-date'); if (!date) return;
         var pr = resolveParty(false); if (!pr) return;
-        var cat = val('f-cat'), ref = val('f-ref'), desc = val('f-desc'), due = K.parseISO(val('f-due')) ? val('f-due') : '';
+        var cat = val('f-cat'), ref = val('f-ref'), desc = val('f-desc'), due = K.parseISO(val('f-due')) ? val('f-due') : '', undo = null;
         submitting(pr.then(function (partyId) {
           var o = Object.assign({}, d || {}, { id: d ? d.id : K.newId('d'), type: 'bill', projectId: p === '__co' ? '' : p, partyId: partyId, date: date, ref: ref, desc: desc, amount: amt, retention: 0, cat: cat, dueDate: due });
-          return put('docs', o);
-        }));
+          undo = ['docs', o.id]; return save('docs', o);
+        }), n ? function () { return undo; } : null);
       },
       onDelete: n ? null : function () { deleteDoc(d); }
     });
@@ -927,13 +1074,13 @@
         var date = needDate('f-date'); if (!date) return;
         var doc = /^b:/.test(t) ? C.docById[t.slice(2)] : null;
         var pr = doc ? Promise.resolve(doc.partyId || '') : resolveParty(true); if (!pr) return;
-        var cat = doc ? '' : val('f-cat'), note = val('f-note');
+        var cat = doc ? '' : val('f-cat'), note = val('f-note'), undo = null;
         submitting(pr.then(function (partyId) {
           var o = Object.assign({}, e || {}, { id: e ? e.id : K.newId('y'), dir: 'out', kind: doc ? 'bill' : 'direct', projectId: p === '__co' ? '' : p, partyId: partyId, docId: doc ? doc.id : '', date: date, amount: amt, cat: cat, note: note });
-          return put('pays', o);
-        }));
+          undo = ['pays', o.id]; return save('pays', o);
+        }), n ? function () { return undo; } : null);
       },
-      onDelete: n ? null : function () { confirmSheet(T('del_payment'), T('del_text'), T('delete'), function () { return del('pays', e.id); }); }
+      onDelete: n ? null : function () { delAsk(e, T('del_payment'), T('del_text'), function () { return remove('pays', e.id); }); }
     });
   }
 
@@ -948,12 +1095,12 @@
         var name = val('f-name'); if (!name) return err('f-name', T('e_name')); err('f-name', '');
         var t = Number(val('f-term'));
         var o = Object.assign({}, p, { id: p.id || K.newId('v'), name: name, kind: val('f-kind'), phone: val('f-phone'), termDays: isFinite(t) && t >= 0 ? Math.round(t) : 30, note: val('f-note') });
-        submitting(put('parties', o));
+        submitting(save('parties', o));
       },
       onDelete: n ? null : function () {
         var used = S.docs.some(function (d) { return d.partyId === id; }) || S.pays.some(function (o) { return o.partyId === id; });
         if (used) return toast(T('party_in_use'), true);
-        confirmSheet(T('del_named', p.name), T('del_text'), T('delete'), function () { return del('parties', id).then(function () { go('parties'); }); });
+        delAsk(p, T('del_named', p.name), T('del_text'), function () { return remove('parties', id).then(function () { go('parties'); }); });
       }
     });
   }
@@ -1195,7 +1342,7 @@
   }
   function backupSave() {
     var o = { app: 'accounting-app', format: 1, savedAt: new Date().toISOString(), settings: S.settings || {} };
-    COLLS.forEach(function (c) { o[c] = S[c]; });
+    ALLC.forEach(function (c) { o[c] = S[c]; });
     saveFile('accounting-backup-' + K.todayISO() + '.json', JSON.stringify(o, null, 1));
   }
   function restoreFile(file) {
@@ -1203,15 +1350,22 @@
     read.then(function (txt) {
       var o = JSON.parse(txt);
       if (!o || o.app !== 'accounting-app' || !COLLS.every(function (c) { return Array.isArray(o[c]); })) throw new Error('bad');
-      var jobs = [];
-      COLLS.forEach(function (c) { o[c].forEach(function (r) { if (r && typeof r === 'object' && typeof r.id === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(r.id)) jobs.push(function () { return put(c, r); }); }); });
+      var jobs = [], extra = [], replaced = 0, okId = function (r) { return r && typeof r === 'object' && typeof r.id === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(r.id); };
+      COLLS.forEach(function (c) { o[c].forEach(function (r) {
+        if (!okId(r)) return;
+        var prev = byId(c, r.id), ch = prev ? logDiff(prev, r) : [];
+        if (ch.length) { replaced++; extra.push(function () { return logWrite({ act: 'edit', via: 'import', coll: c, rid: r.id, kind: recKind(c, r), snap: r, ch: ch, names: logNames(r), demo: !!r.demo }); }); }
+        jobs.push(function () { return put(c, r); });
+      }); });
+      var have = {}; S.log.forEach(function (l) { have[l.id] = 1; });
+      (Array.isArray(o.log) ? o.log : []).forEach(function (l) { if (okId(l) && !have[l.id] && typeof l.at === 'number' && typeof l.act === 'string') extra.push(function () { return store.put('log', clone(l)).catch(fail); }); });
       // the company's own details travel with the books; looks and language stay as this device has them
       var bs = o.settings && typeof o.settings === 'object' ? o.settings : {}, patch = {};
       if (typeof bs.company === 'string' && bs.company.trim()) patch.company = bs.company.trim().slice(0, 80);
       if (typeof bs.currency === 'string' && /^[A-Za-z$€£¥. ]{1,6}$/.test(bs.currency.trim())) patch.currency = bs.currency.trim();
       if (K.num(bs.triggerAmount) > 0) patch.triggerAmount = K.num(bs.triggerAmount);
       confirmSheet(T('restore_title'), T('restore_text', jobs.length), T('restore_yes'), function () {
-        return runAll(jobs).then(function () { if (Object.keys(patch).length && store) return store.setSettings(JSON.parse(JSON.stringify(Object.assign({}, S.settings, patch)))); });
+        return runAll(extra).then(function () { return runAll(jobs); }).then(function () { return logWrite({ act: 'import', coll: '', rid: '', kind: 'import', n: jobs.length, replaced: replaced }); }).then(function () { if (Object.keys(patch).length && store) return store.setSettings(JSON.parse(JSON.stringify(Object.assign({}, S.settings, patch)))); });
       }, T('restored', jobs.length));
     }).catch(function () { toast(T('restore_bad'), true); });
   }
@@ -1374,6 +1528,7 @@
     confirmSheet(T('demo_clear'), T('demo_clear_text'), T('demo_clear_yes'), function () {
       var jobs = [];
       COLLS.forEach(function (c) { S[c].forEach(function (o) { if (o.demo) jobs.push(function () { return del(c, o.id); }); }); });
+      S.log.forEach(function (l) { if (l.demo) jobs.push(function () { return store.del('log', l.id).catch(fail); }); });   // history of the sample entries goes with them
       return runAll(jobs).then(function () { go('overview'); });
     });
   }
@@ -1413,6 +1568,14 @@
     add: addMenu,
     lang: function (el) { chooseLang(el.dataset.lang); },
     'sheet-close': closeSheet,
+    'log-f': function (el) { ui.logf = el.dataset.v; render(); },
+    'log-open': function (el) { logSheet(el.dataset.id); },
+    'undo-new': function (el) {
+      var c = el.dataset.coll, o = COLLS.indexOf(c) >= 0 ? byId(c, el.dataset.id) : null; $('toast').hidden = true;
+      if (!o || !fresh(o)) return;
+      var linked = c === 'docs' ? S.pays.filter(function (y) { return y.docId === o.id; }) : [];
+      runAll(linked.map(function (y) { return function () { return remove('pays', y.id); }; })).then(function () { return remove(c, o.id); }).then(function () { toast(T('undone')); }, function () { /* toast already shown */ });
+    },
     'sheet-delete': function () { if (sheetState && sheetState.onDelete) sheetState.onDelete(); },
     'confirm-yes': function (el) { var run = sheetState && sheetState.run; if (!run) return; el.disabled = true; var done = sheetState.done; Promise.resolve(run()).then(function () { closeSheet(); toast(done || T('deleted')); }, function () { el.disabled = false; }); },
     'new-project': function () { projectForm(); },

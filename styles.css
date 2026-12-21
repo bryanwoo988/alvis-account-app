@@ -527,3 +527,26 @@ html.dark .toast.bad { color: #1a0605; }
 .spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); margin: 0 auto 12px; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+
+/* change history and the ten-minute undo */
+.chart .b.z { min-height: 0; }
+.recnote { display: flex; gap: 10px; align-items: flex-start; padding: 11px 13px; border-radius: 14px; background: var(--surface-2); color: var(--ink-2); font-size: 12.5px; font-weight: 600; line-height: 1.5; }
+.sheet-body > .recnote { margin-bottom: 16px; }
+.recnote svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+.recnote.undo { background: var(--ret-soft); color: var(--ret); }
+.toast-b { margin-left: 14px; border: 0; background: none; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; padding: 0; cursor: pointer; }
+.lg-cs { margin-top: 5px; }
+.lg-c { display: block; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
+.lg-c i { font-style: normal; font-weight: 700; }
+.lg-c b { color: var(--ink); font-weight: 700; }
+.lgrow .main > .chips { margin-top: 6px; }
+.lg-top { display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-size: 13px; font-weight: 600; margin-bottom: 12px; }
+.lg-snap .line b { text-align: right; overflow-wrap: anywhere; }
+.hist { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; }
+.hist-h { font-size: 12px; font-weight: 800; color: var(--ink-2); margin-bottom: 6px; }
+.hist-r { display: flex; gap: 11px; padding: 6px 0; }
+.hist-d { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; flex: none; background: var(--accent); }
+.hist-d.add { background: var(--in); } .hist-d.edit { background: var(--ret); } .hist-d.del { background: var(--out); }
+.hist-m { flex: 1; min-width: 0; }
+.hist-t { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13.5px; }
+.hist-t span { color: var(--ink-2); font-size: 12.5px; font-weight: 600; }

@@ -1,7 +1,12 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.5.0';
-window.APP_DATE = '2026-12-21T12:06Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.6.0';
+window.APP_DATE = '2026-12-21T12:22Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.6.0', date: '2026-12-21', items: {
+    zh: ['新的「修改记录」：每一笔账几时新增、几时修改（改之前和改之后）、几时删除，都会自动记下来，在「进出账」那一页最右边的切换。', '点开任何一笔账，下面看得到这笔账自己的记录。', 'app 里没有办法改或删这些记录；被删的账还可以在修改记录里打开来看。', '刚加的账有 10 分钟可以撤回或改错，这不算修改；过了 10 分钟，再改或删都会记下来。', '备份档会带着修改记录；导入备份时不会盖掉原有的记录，导入本身也会记一笔。', '图表：数目是 0 的不再画一小条；「钱花在哪里」写明是按账单日期算。'],
+    en: ['New "History": every entry added, edited (with the value before and after) or deleted is recorded automatically. It is the last switch on the Ledger screen.', 'Open any entry to see its own history underneath.', 'The app has no way to change or remove these records, and a deleted entry can still be opened from the history.', 'A new entry can be undone or corrected for 10 minutes without it counting as an edit. After 10 minutes every edit or delete is recorded.', 'The backup file carries the history. An import never replaces a history line, and the import itself is recorded.', 'Charts: a zero amount no longer draws a small bar, and "Where the money went" says it is counted by bill date.'],
+    ms: ['"Sejarah" baharu: setiap entri yang ditambah, diubah (dengan nilai sebelum dan selepas) atau dipadam direkodkan secara automatik. Ia suis terakhir di skrin Lejar.', 'Buka mana-mana entri untuk melihat sejarahnya sendiri di bawah.', 'Aplikasi ini tiada cara untuk mengubah atau membuang rekod ini, dan entri yang dipadam masih boleh dibuka dari sejarah.', 'Entri baharu boleh dibuat asal atau dibetulkan dalam 10 minit tanpa dikira sebagai ubahan. Selepas 10 minit setiap ubahan atau pemadaman direkodkan.', 'Fail sandaran membawa sejarah bersama. Import tidak sekali-kali menggantikan baris sejarah, dan import itu sendiri direkodkan.', 'Carta: jumlah sifar tidak lagi melukis bar kecil, dan "Ke mana wang pergi" menyatakan ia dikira mengikut tarikh bil.']
+  } },
   { v: '1.5.0', date: '2026-12-21', items: {
     zh: ['总览的图表可以选时间段：这个月、最近 3 个月、最近 6 个月、今年、全部，或者自己选开始和结束日期。', '「钱花在哪里」可以看圆环图或横条图。', '「收和付」可以看柱状图、折线图，或者累计净额。', '选好的时间段和图表种类会记住，下次打开还是一样。'],
     en: ['The charts on the overview now have a period picker: this month, last 3 months, last 6 months, this year, all time, or your own start and end dates.', '"Where the money went" can be shown as a ring or as bars.', '"Money in and out" can be shown as bars, as a line, or as a running net.', 'The period and the kinds of chart you pick are remembered for next time.'],
