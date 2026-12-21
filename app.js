@@ -1001,7 +1001,7 @@
     $('sheet-foot').innerHTML = (o.onDelete ? '<button type="button" class="btn danger" data-act="sheet-delete">' + h(fr ? 'undo_btn' : 'delete') + '</button>' : '') + (o.onSubmit ? '<button type="submit" class="btn primary">' + esc(o.submitLabel || T('save')) + '</button>' : '');
     $('sheet-foot').hidden = !(o.onDelete || o.onSubmit);
     if (RO && o.type && o.type !== 'settings' && o.type !== 'account') {
-      $('sheet-foot').innerHTML = ''; $('sheet-foot').hidden = true;
+      $('sheet-foot').innerHTML = ''; $('sheet-foot').hidden = true; $('sheet-title').textContent = T('ro_view');
       Array.prototype.forEach.call($('sheet-body').querySelectorAll('input,select,textarea'), function (e) { e.disabled = true; });
       var rn = $('sheet-body').querySelector('.recnote'); if (rn) rn.outerHTML = roNote(); else $('sheet-body').insertAdjacentHTML('afterbegin', roNote());
     }
@@ -1342,20 +1342,21 @@
           row(T('theme_light_pick'), T('th_' + th.l), '<span class="throw">' + THEMES.L.map(function (k) { return sw('L', k); }).join('') + '</span>') +
           row(T('theme_dark_pick'), T('th_' + th.d), '<span class="throw">' + THEMES.D.map(function (k) { return sw('D', k); }).join('') + '</span>'),
           note('theme_hint')) +
-        grp('set_g_notify', NOTIFY.concat(CLD && store && store.cloud && !RO ? ['viewer'] : []).map(function (k) { return row(T('nt_' + k), '', '<button type="button" class="swt" role="switch" aria-checked="' + notifyOn(k) + '" aria-label="' + h('nt_' + k) + '" data-act="notif" data-k="' + k + '"><i></i></button>'); }).join(''), note('set_notify_note')) +
+        (RO ? '' : grp('set_g_notify', NOTIFY.concat(CLD && store && store.cloud && !RO ? ['viewer'] : []).map(function (k) { return row(T('nt_' + k), '', '<button type="button" class="swt" role="switch" aria-checked="' + notifyOn(k) + '" aria-label="' + h('nt_' + k) + '" data-act="notif" data-k="' + k + '"><i></i></button>'); }).join(''), note(store && store.cloud ? 'set_notify_note_cloud' : 'set_notify_note'))) +
         grp('set_g_data',
           tap('export-xlsx', 'sheet', 'in', 'set_export_xlsx', 'set_export_xlsx_d') +
           tap('export-cash', 'swap', 'acc', 'set_export_cash', 'set_export_cash_d') +
           tap('export-docs', 'doc', 'acc', 'set_export_docs', 'set_export_docs_d') +
           tap('backup-save', 'dl', 'ink', 'set_backup_save', 'set_backup_save_d') +
-          '<label class="set-r tap" for="f-restore">' + tapIn('ul', 'ink', 'set_backup_load', 'set_backup_load_d') + '</label><input id="f-restore" type="file" accept="application/json,.json" hidden>',
-          note(inClaude ? 'set_where_text' : 'set_where_local')) +
+          (RO ? '' : '<label class="set-r tap" for="f-restore">' + tapIn('ul', 'ink', 'set_backup_load', 'set_backup_load_d') + '</label><input id="f-restore" type="file" accept="application/json,.json" hidden>'),
+          note(inClaude ? 'set_where_text' : RO ? 'set_where_ro' : store && store.cloud ? 'set_where_cloud' : 'set_where_local')) +
         grp('set_g_about',
           (swOK ? verRow() : '') +
           tap('versions', 'clock', 'ink', 'version_history', '', swOK ? '' : 'v' + (window.APP_VERSION || '')) +
           tap('share', 'qr', 'ink', 'share_app', 'share_app_d') +
           (hasDemo() ? tap('clear-demo', 'trash', 'out', 'demo_clear', 'demo_clear_d') : '')),
       onMount: function () {
+        if (RO) { ['f-company', 'f-currency', 'f-trigger'].forEach(function (id) { $(id).disabled = true; }); return; }
         $('f-restore').addEventListener('change', function () { var f = $('f-restore').files && $('f-restore').files[0]; if (f) restoreFile(f); });
         // what is typed is kept as soon as the box is left, so closing the sheet loses nothing
         var keep = function () {
@@ -1366,6 +1367,7 @@
         ['f-company', 'f-currency', 'f-trigger'].forEach(function (id) { $(id).addEventListener('change', keep); });
       },
       onSubmit: function () {
+        if (RO) return closeSheet();
         var trig = val('f-trigger') === '' ? 0 : needMoney('f-trigger', true); if (trig === null) return;
         var o = Object.assign({}, S.settings, { company: val('f-company'), currency: val('f-currency') || 'RM', triggerAmount: trig });
         if (!store) return noStore().catch(function () { /* toast already shown */ });
@@ -1438,7 +1440,7 @@
     if (up) { var say = function () { setTimeout(function () { toast(T('upd_done'), false, 6000); }, 1200); }; if (document.hidden) document.addEventListener('visibilitychange', say, { once: true }); else say(); }
   }
   function saveSetting(patch) {
-    if (store && boot.mode === 'ok') store.setSettings(JSON.parse(JSON.stringify(Object.assign({}, S.settings, patch)))).catch(function () { /* still holds on this device */ });
+    if (store && !RO && boot.mode === 'ok') store.setSettings(JSON.parse(JSON.stringify(Object.assign({}, S.settings, patch)))).catch(function () { /* still holds on this device */ });
   }
 
   /* ---------- the 8 looks: 4 light, 4 dark, as in Map Notes ---------- */

@@ -572,3 +572,7 @@ html.dark .toast.bad { color: #1a0605; }
 .hist-by { font-style: normal; font-weight: 600; color: var(--ink-2); font-size: 12.5px; margin-left: 6px; }
 .wel-in { display: block; margin: 14px auto 0; }
 .empty .btn { margin-top: 14px; }
+
+/* account sheet: breathing room between a note and the next heading, and between the code box and its button */
+.set-n + .set-h { margin-top: 18px; }
+#w-f-code + .menu { margin-top: 10px; }
