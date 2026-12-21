@@ -1,6 +1,12 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.4.0';
+window.APP_VERSION = '1.4.1';
+window.APP_DATE = '2026-12-21T11:53Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.4.1', date: '2026-12-21', items: {
+    zh: ['设定里的版本那一行，会写这个版本是几时更新的。'],
+    en: ['The version row in Settings now says when this version was published.'],
+    ms: ['Baris versi dalam Tetapan kini menyatakan bila versi ini diterbitkan.']
+  } },
   { v: '1.4.0', date: '2026-12-21', items: {
     zh: ['有新版本时会通知：app 开着时跳一条「有新版本 · 更新」，刚打开时直接换成新版并告诉你。', '设定里多一行，按一下就检查有没有新版本。', 'Retention 搬进 Project 那一页，上面有「Project」和「Retention」两个切换。', '设定放进底部的选单，画面右上角的齿轮拿掉了。'],
     en: ['You are told when there is a new version: a "New version available · Update" bar while the app is open, and when you have just opened it the new version goes in at once and a line says so.', 'Settings has a row that checks for a new version when you tap it.', 'Retention now lives on the Projects screen, behind two switches at the top: Projects and Retention.', 'Settings is in the bottom menu, and the gear at the top right is gone.'],

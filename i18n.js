@@ -385,6 +385,7 @@
     ver_none: ['已是最新版本', 'You have the latest version', 'Anda ada versi terkini'],
     ver_offline: ['现在没有网络，没办法检查', 'You are offline, so it cannot check', 'Anda di luar talian, jadi tidak dapat menyemak'],
     ver_tap_check: ['按一下检查有没有新版本', 'Tap to check for a new version', 'Tekan untuk semak versi baharu'],
+    ver_date: ['{0} 更新 · 按一下检查新版本', 'Published {0} · tap to check', 'Diterbitkan {0} · tekan untuk semak'],
     ver_tap_update: ['有新版本，按一下就更新', 'A new version is ready. Tap to update.', 'Versi baharu sedia. Tekan untuk kemas kini.'],
     tab_ret_due: ['有 retention 可以收了', 'Retention can be collected now', 'Retention boleh dituntut sekarang'],
     tab_ret_soon: ['有 retention 快到期了', 'Retention is due soon', 'Retention hampir sampai tempoh'],

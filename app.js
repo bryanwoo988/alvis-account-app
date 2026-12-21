@@ -943,9 +943,13 @@
     try { sessionStorage.setItem('acct.updated', '1'); } catch (e) { /* private mode */ }
     location.reload();
   }
+  /* when this version was published, in the reader's own time and language */
+  function verDate() {
+    try { var d = new Date(window.APP_DATE || ''); if (isNaN(d)) return ''; return new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : (lang === 'ms' ? 'ms' : 'en-GB'), { month: lang === 'zh' ? 'long' : 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(d); } catch (e) { return ''; }
+  }
   function verRow() {
     var st = UPD.ready ? '<span class="vchip up">' + h('ver_update') + '</span>' : UPD.checking ? '<span class="vchip">' + h('ver_checking') + '</span>' : '<span class="vchip ok">' + ic('check') + h('ver_latest') + '</span>';
-    return '<button type="button" class="set-r tap" id="verc" data-act="check-update"><span class="dot acc">' + ic('bars') + '</span><span class="set-t"><b>' + h('app_name') + ' v' + esc(window.APP_VERSION || '') + '</b><span class="d">' + h(UPD.ready ? 'ver_tap_update' : 'ver_tap_check') + '</span></span>' + st + '</button>';
+    return '<button type="button" class="set-r tap" id="verc" data-act="check-update"><span class="dot acc">' + ic('bars') + '</span><span class="set-t"><b>' + h('app_name') + ' v' + esc(window.APP_VERSION || '') + '</b><span class="d">' + (UPD.ready ? h('ver_tap_update') : (verDate() ? h('ver_date', verDate()) : h('ver_tap_check'))) + '</span></span>' + st + '</button>';
   }
   function paintVer() { var el = $('verc'); if (el) el.outerHTML = verRow(); }
   function paintUpd() {
