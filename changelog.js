@@ -1,6 +1,11 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.2.1';
+window.APP_VERSION = '1.3.0';
 window.CHANGELOG = [
+  { v: '1.3.0', date: '2026-12-21', items: {
+    zh: ['设定重新整理：分成公司、显示、下载和备份、关于四组，每一行一样高，字在左、按钮在右。', '在设定里打的公司名字、钱的单位和收账提醒金额，离开格子就会保存。', '八种外观改成一排圆点，选了哪个会写出名字。', '画面往下滑时，圆形的「＋」按钮会先让开，不再盖住金额和按钮。', '示范资料的提示条变小，第一页的四个步骤改成 1 到 4 的编号。'],
+    en: ['Settings is tidied into four groups: Company, Display, Export and backup, About. Every row is the same height, with the label on the left and the control on the right.', 'Company name, currency and the collection reminder amount are kept as soon as you leave the box.', 'The eight looks are now a row of dots, and the one you picked is named.', 'The round "+" button steps aside while you scroll down, so it no longer covers amounts and buttons.', 'The sample-data notice is smaller, and the four steps on the first screen are numbered 1 to 4.'],
+    ms: ['Tetapan disusun semula kepada empat kumpulan: Syarikat, Paparan, Eksport dan sandaran, Perihal. Setiap baris sama tinggi, label di kiri dan kawalan di kanan.', 'Nama syarikat, mata wang dan jumlah peringatan kutipan disimpan sebaik sahaja anda meninggalkan kotak.', 'Lapan rupa kini sebaris titik, dan rupa yang dipilih dinamakan.', 'Butang bulat "+" beralih ke tepi semasa anda menatal ke bawah, jadi ia tidak lagi menutup jumlah dan butang.', 'Notis data contoh lebih kecil, dan empat langkah di skrin pertama dinomborkan 1 hingga 4.']
+  } },
   { v: '1.2.1', date: '2026-12-21', items: {
     zh: ['第一次打开默认用英文。华语和马来文照样可以换，换了会记住。'],
     en: ['The app opens in English the first time. Chinese and Malay are still one tap away, and your choice is remembered.'],

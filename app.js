@@ -99,6 +99,8 @@
     sheet: '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M4 10h16M4 15h16M10 4v16"/>',
     dl: '<path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/>',
     ul: '<path d="M12 16V5"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>',
+    chev: '<path d="m9 5 7 7-7 7"/>',
+    trash: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>',
     qr: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 19h1"/>'
   };
   function ic(n) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + I[n] + '</svg>'; }
@@ -179,6 +181,7 @@
       $('fab').hidden = true; return;
     }
     $('fab').hidden = boot.mode !== 'ok';
+    $('fab').classList.remove('away');
     if (boot.mode === 'off') { main.innerHTML = banners(); return; }
     var a = document.activeElement;
     if (a && a.id === 'q' && r.name === 'ledger' && $('ledger-list')) { $('ledger-list').innerHTML = ledgerList(); return; }
@@ -198,7 +201,7 @@
     if (boot.mode === 'off') x += '<div class="banner warn"><span class="grow"><b>' + h('off_title') + '</b> ' + h('off_text') + '</span></div>';
     else if (boot.error) x += '<div class="banner warn"><span class="grow">' + h('conn_lost') + '</span></div>';
     else if (boot.slow && !allConfirmed()) x += '<div class="banner warn"><span class="grow">' + h('conn_old') + '</span></div>';
-    if (hasDemo()) x += '<div class="banner"><span class="grow"><b>' + h('demo_title') + '</b> ' + h('demo_text') + '</span><button class="btn small" data-act="clear-demo">' + h('demo_clear') + '</button></div>';
+    if (hasDemo()) x += '<div class="banner demo"><span class="grow"><b>' + h('demo_title') + '</b> ' + h('demo_text') + '</span><button class="btn small" data-act="clear-demo">' + h('demo_clear_yes') + '</button></div>';
     return x;
   }
   function head(title, sub, right, back) {
@@ -236,7 +239,7 @@
 
   function viewWelcome() {
     var can = allConfirmed();
-    var step = function (icon, key) { return '<li><span class="dot acc">' + ic(icon) + '</span><span>' + h(key) + '</span></li>'; };
+    var stepN = 0, step = function (icon, key) { stepN += 1; return '<li><span class="ws-n">' + stepN + '</span><span>' + h(key) + '</span></li>'; };
     return '<div class="welcome">' + langSeg() +
       '<div class="wel-art" aria-hidden="true"><svg viewBox="0 0 280 170" fill="none">' +
         '<rect x="34" y="20" width="150" height="124" rx="20" style="fill:var(--surface);stroke:var(--line)" stroke-width="1.5"/>' +
@@ -862,24 +865,49 @@
     openSheet({ title: T('add_entry'), body: '<div class="menu">' + item('receive', 'in', 'down', 'm_receive', 'm_receive_d') + item('pay', 'out', 'up', 'm_pay', 'm_pay_d') + item('new-claim', 'acc', 'doc', 'm_claim', 'm_claim_d') +
       item('new-bill', 'ink', 'bill', 'm_bill', 'm_bill_d') + item('new-project', 'ink', 'proj', 'm_project', 'm_project_d') + item('loa', 'ink', 'scan', 'm_loa', 'm_loa_d') + '</div>' });
   }
-  function actT(act, cls, icon, key) { return '<button type="button" class="act-t" data-act="' + act + '"><span class="dot ' + cls + '">' + ic(icon) + '</span><span class="act-l">' + h(key) + '</span></button>'; }
   function settingsSheet() {
     var st = S.settings || {}, th = themePref();
-    var sw = function (g, k) { return '<button type="button" class="thc" data-act="theme-pick" data-g="' + g + '" data-v="' + k + '" aria-pressed="' + ((g === 'L' ? th.l : th.d) === k) + '"><span class="sw" style="background:' + THEME_SW[k][1] + '"><i style="background:' + THEME_SW[k][0] + '"></i></span>' + h('th_' + k) + '</button>'; };
+    var sw = function (g, k) { return '<button type="button" class="thc" data-act="theme-pick" data-g="' + g + '" data-v="' + k + '" aria-pressed="' + ((g === 'L' ? th.l : th.d) === k) + '" aria-label="' + h('th_' + k) + '" title="' + h('th_' + k) + '"><span class="sw" style="background:' + THEME_SW[k][1] + '"><i style="background:' + THEME_SW[k][0] + '"></i></span></button>'; };
+    var grp = function (key, rows, note) { return '<section class="set-g"><h3 class="set-h">' + h(key) + '</h3><div class="set-c">' + rows + '</div>' + (note || '') + '</section>'; };
+    var note = function (key) { return '<p class="set-n">' + h(key) + '</p>'; };
+    var row = function (label, sub, ctrl) { return '<div class="set-r"><span class="set-l">' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span><span class="set-x">' + ctrl + '</span></div>'; };
+    var inp = function (id, label, v, o) { o = o || {}; return '<div class="set-r set-in" id="w-' + id + '"><label class="set-l" for="' + id + '">' + esc(label) + '</label><input id="' + id + '" type="text" value="' + esc(v == null ? '' : v) + '"' + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + (o.mode ? ' inputmode="' + o.mode + '"' : '') + (o.cls ? ' class="' + o.cls + '"' : '') + ' autocomplete="off"></div>'; };
+    var tapIn = function (icon, cls, title, sub, right) { return '<span class="dot ' + cls + '">' + ic(icon) + '</span><span class="set-t"><b>' + h(title) + '</b>' + (sub ? '<span class="d">' + h(sub) + '</span>' : '') + '</span>' + (right ? '<span class="set-v">' + esc(right) + '</span>' : '') + '<span class="set-a">' + ic('chev') + '</span>'; };
+    var tap = function (act, icon, cls, title, sub, right) { return '<button type="button" class="set-r tap" data-act="' + act + '">' + tapIn(icon, cls, title, sub, right) + '</button>'; };
     openSheet({
-      type: 'settings', title: T('settings'), submitLabel: T('save'),
-      body: '<div class="field"><span class="lab">' + h('language') + '</span>' + langSeg() + '</div>' +
-        '<div class="field"><span class="lab">' + h('appearance') + '</span>' + seg('theme-mode', th.mode, [['auto', T('theme_auto')], ['light', T('theme_light')], ['dark', T('theme_dark')]]) +
-        '<span class="lab" style="margin-top:8px">' + h('theme_light_pick') + '</span><div class="throw">' + THEMES.L.map(function (k) { return sw('L', k); }).join('') + '</div>' +
-        '<span class="lab" style="margin-top:8px">' + h('theme_dark_pick') + '</span><div class="throw">' + THEMES.D.map(function (k) { return sw('D', k); }).join('') + '</div><div class="help">' + h('theme_hint') + '</div></div>' +
-        fText('f-company', T('set_company'), st.company || '', { ph: T('app_name') }) + fText('f-currency', T('set_currency'), st.currency || 'RM') +
-        fMoney('f-trigger', T('set_trigger'), K.num(st.triggerAmount) > 0 ? st.triggerAmount : '', T('set_trigger_help')) +
-        '<div class="field"><span class="lab">' + h('set_export') + '</span><div class="acts">' + actT('export-xlsx', 'in', 'sheet', 'set_export_xlsx') + actT('export-cash', 'acc', 'swap', 'set_export_cash') + actT('export-docs', 'acc', 'doc', 'set_export_docs') + '</div></div>' +
-        '<div class="field"><span class="lab">' + h('set_backup') + '</span><div class="acts">' + actT('backup-save', 'ink', 'dl', 'set_backup_save') + '<label class="act-t" for="f-restore"><span class="dot ink">' + ic('ul') + '</span><span class="act-l">' + h('set_backup_load') + '</span></label><input id="f-restore" type="file" accept="application/json,.json" hidden></div></div>' +
-        '<div class="field"><span class="lab">' + h('version') + ' ' + esc(window.APP_VERSION || '') + '</span><div class="acts">' + actT('versions', 'ink', 'clock', 'version_history') + actT('share', 'ink', 'qr', 'share_app') + '</div></div>' +
-        (hasDemo() ? '<div class="field"><span class="lab">' + h('demo_label') + '</span><button type="button" class="btn block" data-act="clear-demo">' + h('demo_clear') + '</button></div>' : '') +
-        '<div class="tip"><span class="dot ink">' + ic('lock') + '</span><span>' + h(inClaude ? 'set_where_text' : 'set_where_local') + '</span></div>',
-      onMount: function () { $('f-restore').addEventListener('change', function () { var f = $('f-restore').files && $('f-restore').files[0]; if (f) restoreFile(f); }); },
+      type: 'settings', title: T('settings'), submitLabel: T('done'),
+      body: grp('set_g_company',
+          inp('f-company', T('set_company_s'), st.company || '', { ph: T('app_name') }) +
+          inp('f-currency', T('set_currency'), st.currency || 'RM', { cls: 'num' }) +
+          inp('f-trigger', T('set_trigger_s') + ' (' + cur() + ')', K.num(st.triggerAmount) > 0 ? K.fmtNum(st.triggerAmount) : '', { mode: 'decimal', ph: '0.00', cls: 'num' }),
+          '<div class="err" id="e-f-trigger" hidden></div>' + note('set_trigger_note')) +
+        grp('set_g_display',
+          row(T('language'), '', langSeg()) +
+          row(T('appearance'), '', seg('theme-mode', th.mode, [['auto', T('theme_auto')], ['light', T('theme_light')], ['dark', T('theme_dark')]])) +
+          row(T('theme_light_pick'), T('th_' + th.l), '<span class="throw">' + THEMES.L.map(function (k) { return sw('L', k); }).join('') + '</span>') +
+          row(T('theme_dark_pick'), T('th_' + th.d), '<span class="throw">' + THEMES.D.map(function (k) { return sw('D', k); }).join('') + '</span>'),
+          note('theme_hint')) +
+        grp('set_g_data',
+          tap('export-xlsx', 'sheet', 'in', 'set_export_xlsx', 'set_export_xlsx_d') +
+          tap('export-cash', 'swap', 'acc', 'set_export_cash', 'set_export_cash_d') +
+          tap('export-docs', 'doc', 'acc', 'set_export_docs', 'set_export_docs_d') +
+          tap('backup-save', 'dl', 'ink', 'set_backup_save', 'set_backup_save_d') +
+          '<label class="set-r tap" for="f-restore">' + tapIn('ul', 'ink', 'set_backup_load', 'set_backup_load_d') + '</label><input id="f-restore" type="file" accept="application/json,.json" hidden>',
+          note(inClaude ? 'set_where_text' : 'set_where_local')) +
+        grp('set_g_about',
+          tap('versions', 'clock', 'ink', 'version_history', '', 'v' + (window.APP_VERSION || '')) +
+          tap('share', 'qr', 'ink', 'share_app', 'share_app_d') +
+          (hasDemo() ? tap('clear-demo', 'trash', 'out', 'demo_clear', 'demo_clear_d') : '')),
+      onMount: function () {
+        $('f-restore').addEventListener('change', function () { var f = $('f-restore').files && $('f-restore').files[0]; if (f) restoreFile(f); });
+        // what is typed is kept as soon as the box is left, so closing the sheet loses nothing
+        var keep = function () {
+          var t = val('f-trigger'), n = t === '' ? 0 : K.parseMoney(t), patch = { company: val('f-company'), currency: val('f-currency') || 'RM' };
+          if (!isNaN(n) && n >= 0) patch.triggerAmount = n;
+          saveSetting(patch);
+        };
+        ['f-company', 'f-currency', 'f-trigger'].forEach(function (id) { $(id).addEventListener('change', keep); });
+      },
       onSubmit: function () {
         var trig = val('f-trigger') === '' ? 0 : needMoney('f-trigger', true); if (trig === null) return;
         var o = Object.assign({}, S.settings, { company: val('f-company'), currency: val('f-currency') || 'RM', triggerAmount: trig });
@@ -1262,6 +1290,13 @@
   document.addEventListener('change', function (ev) { if (ev.target.id === 'fproj') { ui.proj = ev.target.value; render(); } });
   document.addEventListener('input', function (ev) { if (ev.target.id === 'q') { ui.q = ev.target.value; $('ledger-list').innerHTML = ledgerList(); } });
   window.addEventListener('hashchange', function () { render(); window.scrollTo(0, 0); });
+  /* the round add button steps aside while a list scrolls down, so it never sits on top of an amount or a row's button */
+  var fabY = 0;
+  window.addEventListener('scroll', function () {
+    var y = window.pageYOffset || document.documentElement.scrollTop || 0, f = $('fab');
+    if (f) { if (y > fabY + 6 && y > 60) f.classList.add('away'); else if (y < fabY - 6 || y < 30) f.classList.remove('away'); }
+    fabY = y;
+  }, { passive: true });
 
   /* ---------- keep an open form across a page update ---------- */
   var FORMS = { project: function (c) { projectForm(c || undefined); }, claim: claimForm, receive: receiveForm, bill: billForm, pay: payForm, party: function (c) { partyForm(c || undefined); }, settings: settingsSheet };
