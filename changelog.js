@@ -1,7 +1,12 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.9.1';
-window.APP_DATE = '2026-12-21T23:42Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.9.2';
+window.APP_DATE = '2026-12-21T23:48Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.9.2', date: '2026-12-22', items: {
+    zh: ['修好：在设定里改任何一项（语言、外观、通知开关等），画面不再跳回最上面，会留在你滑到的位置。', '正在打字时设定画面重画，打到一半的字和游标不会不见。'],
+    en: ['Fixed: changing anything in Settings (language, appearance, a notification switch and so on) no longer jumps back to the top. The sheet stays where you scrolled to.', 'If Settings redraws while you are typing, the half-typed text and the cursor stay.'],
+    ms: ['Dibaiki: mengubah apa-apa dalam Tetapan (bahasa, rupa, suis pemberitahuan dan lain-lain) tidak lagi melompat ke atas. Paparan kekal di tempat anda tatal.', 'Jika Tetapan dilukis semula semasa anda menaip, teks separuh taip dan kursor kekal.']
+  } },
   { v: '1.9.1', date: '2026-12-22', items: {
     zh: ['新的 app 图标：一页账、往上的柱子、一个打勾的硬币。加到手机主画面和浏览器分页上都是这个图标。', '把 app 的网址发给别人时，聊天软件会显示预览图、app 的名字和一句介绍。', '登入之后，选单里的「设定」和设定里的账号那一格会显示你的 Google 头像。'],
     en: ['A new app icon: a ledger page, rising bars and a ticked coin. It shows on the phone\'s Home Screen and on the browser tab.', 'When you send the app\'s address to someone, chat apps now show a preview picture, the app\'s name and a line about it.', 'After you sign in, Settings in the menu and the account row in Settings show your Google picture.'],

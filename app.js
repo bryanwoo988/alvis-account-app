@@ -608,7 +608,7 @@
       if (pendingJoin && !cloudBusy) { var code = pendingJoin; pendingJoin = ''; try { localStorage.removeItem('acct.join'); } catch (e) { /* private mode */ } joinBooks(code); }
     }
     navAvatar();
-    if (sheetState && sheetState.type === 'account') accountSheet(); else if (sheetState && sheetState.type === 'settings') settingsSheet();
+    if (sheetState && sheetState.type === 'account') { var keptA = keepFields(); accountSheet(); putFields(keptA); } else settingsRefresh();
     queueRender();
   }
   function cloudStart() {
@@ -1056,6 +1056,10 @@
 
   /* ---------- sheet ---------- */
   function openSheet(o) {
+    /* A sheet that redraws itself (Settings after a change, Account while signing in) stays where the person had
+       scrolled to and keeps the field they were typing in. Only a different sheet starts from the top. */
+    var sb = $('sheet-body'), same = !!(sheetState && o.type && sheetState.type === o.type && !$('overlay').hidden);
+    var keepY = same ? sb.scrollTop : 0, act = same ? document.activeElement : null, focusId = act && act.id && sb.contains(act) ? act.id : '';
     sheetState = o; $('toast').hidden = true;
     $('sheet-title').textContent = o.title;
     var rec = recOf(o), fr = rec && fresh(rec.o);
@@ -1068,8 +1072,13 @@
       var rn = $('sheet-body').querySelector('.recnote'); if (rn) rn.outerHTML = roNote(); else $('sheet-body').insertAdjacentHTML('afterbegin', roNote());
     }
     $('overlay').hidden = false;
-    $('sheet-body').scrollTop = 0;
+    sb.scrollTop = keepY;
     if (o.onMount) o.onMount();
+    if (same) {
+      sb.scrollTop = keepY;
+      var back = focusId && $(focusId); if (back && !back.disabled) { try { back.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+      return;
+    }
     var first = o.focus && $(o.focus);
     if (first && window.matchMedia && window.matchMedia('(min-width: 640px)').matches) { try { first.focus(); } catch (e) { /* ignore */ } }
   }
@@ -1526,7 +1535,7 @@
     return o;
   }
   function putFields(o) {
-    Object.keys(o || {}).forEach(function (id) { var e = $(id); if (!e) return; if (e.type === 'checkbox') e.checked = o[id]; else e.value = o[id]; });
+    Object.keys(o || {}).forEach(function (id) { var e = $(id); if (!e) return; if (e.type === 'checkbox') e.checked = o[id]; else if (e.value !== o[id]) e.value = o[id]; });
   }
 
   /* ---------- version history and sharing ---------- */

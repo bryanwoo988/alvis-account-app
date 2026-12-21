@@ -1,6 +1,6 @@
 /* Offline support and updates for the copy that runs on its own web address, done the way Map Notes does it.
    V must be 'accounting-app-v' + APP_VERSION (changelog.js): the page compares the two to know a new version came. */
-var V = 'accounting-app-v1.9.1';
+var V = 'accounting-app-v1.9.2';
 var SHELL = ['./', 'index.html', 'styles.css', 'config.js', 'changelog.js', 'i18n.js', 'core.js', 'cloud.js', 'app.js', 'icon.svg', 'manifest.webmanifest', 'vendor/qrcode.js', 'vendor/firebase-app-compat.js', 'vendor/firebase-auth-compat.js', 'vendor/firebase-firestore-compat.js', 'icon-192.png'];
 /* install: fetch every file straight from the server (past the HTTP cache, under an address no cache has seen)
    so a new version is really new, and all its files belong to the same version */
@@ -24,6 +24,9 @@ self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET') return;
   var u = new URL(e.request.url);
   if (u.origin !== self.location.origin) return;
+  /* a picture or file opened by its own address (the share picture, an icon) comes straight from the server, not the app */
+  var home = new URL('./', self.location).pathname;
+  if (e.request.mode === 'navigate' && u.pathname !== home && u.pathname !== home + 'index.html') return;
   var key = e.request.mode === 'navigate' ? new URL('./', self.location).href : u.origin + u.pathname;
   e.respondWith(caches.open(V).then(function (c) {
     return c.match(key).then(function (hit) {
