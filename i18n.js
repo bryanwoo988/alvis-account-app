@@ -404,7 +404,7 @@
     lg_note: ['每一笔账几时新增、几时修改、几时删除，都会自动记在这里。app 里没有办法改或删这些记录。', 'Every entry added, edited or deleted is listed here automatically. The app has no way to change or remove these records.', 'Setiap entri yang ditambah, diubah atau dipadam disenaraikan di sini secara automatik. Aplikasi ini tiada cara untuk mengubah atau membuang rekod ini.'],
     lg_note_local: ['记录存在这台机器的浏览器里，清掉浏览器资料，记录也会跟着不见。', 'They are stored in this device\'s browser, so clearing the browser\'s data removes them too.', 'Rekod disimpan dalam pelayar peranti ini, jadi mengosongkan data pelayar turut membuangnya.'],
     lg_none: ['还没有记录。从现在起，新增、修改、删除都会记在这里。', 'Nothing yet. From now on every entry added, edited or deleted is listed here.', 'Belum ada rekod. Mulai sekarang, setiap entri yang ditambah, diubah atau dipadam disenaraikan di sini.'],
-    lg_n: ['{0} 条记录', '{0} records', '{0} rekod'],
+    lg_n: ['{0} 条记录', 'Records: {0}', 'Rekod: {0}'],
     lg_hist: ['这笔账的记录', 'History of this entry', 'Sejarah entri ini'],
     lg_open: ['打开这笔账', 'Open this entry', 'Buka entri ini'],
     lg_gone: ['这笔账已经不在了。下面是它当时的内容。', 'This entry is no longer in the books. Below is what it held at the time.', 'Entri ini tiada lagi dalam buku. Di bawah ialah kandungannya pada masa itu.'],

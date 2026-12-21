@@ -1,7 +1,12 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.6.0';
-window.APP_DATE = '2026-12-21T12:22Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.6.1';
+window.APP_DATE = '2026-12-21T12:21Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.6.1', date: '2026-12-21', items: {
+    zh: ['被删的账在修改记录里打开，也看得到它当初是几时加的。', '打开表格时，底下那行提示会先收起来，不再挡住内容。'],
+    en: ['A deleted entry opened from the history now also shows when it was first added.', 'The short message at the bottom now steps aside when a form opens, so it no longer covers it.'],
+    ms: ['Entri yang dipadam, apabila dibuka dari sejarah, kini turut menunjukkan bila ia mula ditambah.', 'Mesej ringkas di bawah kini beralih apabila borang dibuka, jadi ia tidak lagi menutupnya.']
+  } },
   { v: '1.6.0', date: '2026-12-21', items: {
     zh: ['新的「修改记录」：每一笔账几时新增、几时修改（改之前和改之后）、几时删除，都会自动记下来，在「进出账」那一页最右边的切换。', '点开任何一笔账，下面看得到这笔账自己的记录。', 'app 里没有办法改或删这些记录；被删的账还可以在修改记录里打开来看。', '刚加的账有 10 分钟可以撤回或改错，这不算修改；过了 10 分钟，再改或删都会记下来。', '备份档会带着修改记录；导入备份时不会盖掉原有的记录，导入本身也会记一笔。', '图表：数目是 0 的不再画一小条；「钱花在哪里」写明是按账单日期算。'],
     en: ['New "History": every entry added, edited (with the value before and after) or deleted is recorded automatically. It is the last switch on the Ledger screen.', 'Open any entry to see its own history underneath.', 'The app has no way to change or remove these records, and a deleted entry can still be opened from the history.', 'A new entry can be undone or corrected for 10 minutes without it counting as an edit. After 10 minutes every edit or delete is recorded.', 'The backup file carries the history. An import never replaces a history line, and the import itself is recorded.', 'Charts: a zero amount no longer draws a small bar, and "Where the money went" says it is counted by bill date.'],

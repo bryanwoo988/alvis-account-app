@@ -260,7 +260,8 @@
   function histRow(l) { return '<div class="hist-r"><i class="hist-d ' + l.act + '"></i><div class="hist-m"><div class="hist-t"><b>' + h('lg_a_' + l.act) + '</b><span class="num">' + esc(ftime(l.at)) + '</span></div>' + chLines(l) + '</div></div>'; }
   function histBlock(coll, rid) {
     var ls = S.log.filter(function (l) { return l.rid === rid; }).sort(function (a, b) { return a.at - b.at; }), rec = byId(coll, rid), x = '';
-    if (!ls.some(function (l) { return l.act === 'add'; }) && rec && rec.createdAt) x += histRow({ act: 'add', at: rec.createdAt });
+    var born = rec ? rec.createdAt : (ls.map(function (l) { return l.snap && l.snap.createdAt; }).filter(Boolean)[0] || 0);   // a deleted entry still tells when it was added
+    if (!ls.some(function (l) { return l.act === 'add'; }) && born) x += histRow({ act: 'add', at: born });
     ls.forEach(function (l) { x += histRow(l); });
     return x ? '<div class="hist"><div class="hist-h">' + h('lg_hist') + '</div>' + x + '</div>' : '';
   }
@@ -792,7 +793,7 @@
 
   /* ---------- sheet ---------- */
   function openSheet(o) {
-    sheetState = o;
+    sheetState = o; $('toast').hidden = true;
     $('sheet-title').textContent = o.title;
     var rec = recOf(o), fr = rec && fresh(rec.o);
     $('sheet-body').innerHTML = rec ? '<div class="recnote' + (fr ? ' undo' : '') + '">' + ic(fr ? 'clock' : 'lock') + '<span>' + (fr ? h('undo_note', minsLeft(rec.o)) : h('log_note_edit')) + '</span></div>' + o.body + histBlock(rec.coll, rec.o.id) : o.body;
