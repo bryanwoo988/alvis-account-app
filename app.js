@@ -3,9 +3,9 @@
   'use strict';
   var K = window.AcctCore, I18N = window.AcctI18n;
   var COLLS = ['projects', 'parties', 'docs', 'pays'];
-  var ALLC = COLLS.concat(['log']);   /* log = the change history: lines are only ever added */
+  var ALLC = COLLS.concat(['log', 'rems']);   /* log = the change history: lines are only ever added */
   var LANGS = ['zh', 'en', 'ms'];
-  var S = { projects: [], parties: [], docs: [], pays: [], log: [], settings: {} };
+  var S = { projects: [], parties: [], docs: [], pays: [], log: [], rems: [], settings: {} };
   var C = K.compute(S);
   var ui = { ledgerTab: 'cash', dir: 'all', proj: 'all', q: '', partyKind: 'all', logf: 'all' };
   var boot = { got: {}, confirmed: {}, slow: false, error: '', mode: 'loading' };
@@ -52,7 +52,7 @@
     var x = (location.hash || '').replace(/^#/, '');
     if (/^p-/.test(x)) return { name: 'project', id: x.slice(2) };
     if (/^v-/.test(x)) return { name: 'party', id: x.slice(2) };
-    if (['projects', 'ledger', 'parties', 'retention'].indexOf(x) >= 0) return { name: x };
+    if (['projects', 'ledger', 'parties', 'retention', 'reminders'].indexOf(x) >= 0) return { name: x };
     return { name: 'overview' };
   }
   function go(x) { if (location.hash === '#' + x) render(); else location.hash = x; }
@@ -313,7 +313,7 @@
     $('brand-name').textContent = appName();
     if (!inClaude) document.title = appName();
     Array.prototype.forEach.call(document.querySelectorAll('.nav-btn'), function (b) {
-      var on = b.dataset.go === r.name || ((r.name === 'project' || r.name === 'retention') && b.dataset.go === 'projects') || (r.name === 'party' && b.dataset.go === 'parties');
+      var on = b.dataset.go === r.name || ((r.name === 'project' || r.name === 'retention' || r.name === 'reminders') && b.dataset.go === 'projects') || (r.name === 'party' && b.dataset.go === 'parties');
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     var main = $('main');
@@ -334,6 +334,7 @@
     else if (r.name === 'ledger') html += viewLedger();
     else if (r.name === 'parties') html += viewParties();
     else if (r.name === 'retention') html += viewRetention();
+    else if (r.name === 'reminders') html += viewReminders();
     else html += viewOverview();
     main.innerHTML = html;
     if (pendingForm && boot.mode === 'ok') { var pf = pendingForm; pendingForm = null; restoreForm(pf); }
@@ -427,10 +428,12 @@
     var qa = function (act, cls, icon, key) { return '<div class="qa-b" role="button" tabindex="0" data-act="' + act + '"><span class="qa-i ' + cls + '">' + ic(icon) + '</span><span class="qa-l">' + h(key) + '</span></div>'; };
     x += '<div class="qa">' + qa('receive', 'in', 'down', 'qa_receive') + qa('pay', 'out', 'up', 'qa_pay') + qa('new-claim', 'acc', 'doc', 'qa_claim') + qa('new-bill', 'ink', 'bill', 'qa_bill') + '</div>';
 
-    var f = '<div class="card">' + sec(T('follow'), C.follow.length);
-    if (!C.follow.length) f += emptyBox('check', h('follow_none'));
+    var fl = followList();
+    var f = '<div class="card">' + sec(T('follow'), fl.length);
+    if (!fl.length) f += emptyBox('check', h('follow_none'));
     else {
-      f += '<div class="rows">' + C.follow.slice(0, 10).map(function (o) {
+      f += '<div class="rows">' + fl.slice(0, 10).map(function (o) {
+        if (o.kind === 'rem' || o.kind === 'changes') return followRow(o);
         var trig = o.kind === 'trigger';
         var cls = o.kind === 'claim' || trig ? 'in' : (o.kind === 'bill' ? 'out' : 'ret');
         var title = trig ? T('fo_trigger', o.who) : o.kind === 'claim' ? T('fo_claim', o.who || T('client'), o.ref || 'Claim') : (o.kind === 'bill' ? T('fo_bill', o.who || '', o.ref || '') : T(o.part === 'cpc' ? 'fo_ret_half' : 'fo_ret'));
@@ -440,7 +443,7 @@
           '<span class="main"><span class="t">' + esc(title) + '</span><span class="s">' + esc(o.projectName || T('company_cost')) + '</span><span class="chip ' + (o.level === 'late' ? 'out' : 'ret') + '">' + esc(trig ? T('fo_trigger_sub', moneyText(o.threshold)) : lateText(o.days)) + '</span></span>' +
           '<span class="amt"><b>' + money(o.amount) + '</b>' + btn + '</span></div>';
       }).join('') + '</div>';
-      if (C.follow.length > 10) f += '<div class="more-note">' + h('follow_more', C.follow.length - 10) + '</div>';
+      if (fl.length > 10) f += '<div class="more-note">' + h('follow_more', fl.length - 10) + '</div>';
     }
     f += '</div>';
 
@@ -560,6 +563,82 @@
       (CH.flow === 'net' ? '<div class="help">' + h('ch_net_help') + '</div>' : '') + '</div></div>';
   }
 
+  /* ---------- reminders and what shows under "To follow up" ---------- */
+  var REPEATS = ['once', 'week', 'month', '3month', '6month', 'year'];
+  var REP_STEP = { week: [0, 7], month: [1, 0], '3month': [3, 0], '6month': [6, 0], year: [12, 0] };
+  var REP_RULE = { week: 'FREQ=WEEKLY', month: 'FREQ=MONTHLY', '3month': 'FREQ=MONTHLY;INTERVAL=3', '6month': 'FREQ=MONTHLY;INTERVAL=6', year: 'FREQ=YEARLY' };
+  var NOTIFY = ['claim', 'trigger', 'retention', 'bill', 'changes', 'rem'];
+  function notifyOn(k) { var n = S.settings && S.settings.notify; return !(n && n[k] === false); }
+  function remNext(r, after) {   /* the first date of this reminder that falls after the given day */
+    var d = K.parseISO(r.date), st = REP_STEP[r.repeat]; if (!d || !st) return '';
+    var day = r.anchor || d.getDate(), x = d, i = 0;
+    while (K.todayISO(x) <= after && i++ < 800) {
+      if (st[1]) x = new Date(x.getFullYear(), x.getMonth(), x.getDate() + st[1]);
+      else { var m = x.getMonth() + st[0], last = new Date(x.getFullYear(), m + 1, 0).getDate(); x = new Date(x.getFullYear(), m, Math.min(day, last)); }
+    }
+    return K.todayISO(x);
+  }
+  function remDays(r) { return K.daysBetween(r.date, C.today); }   /* positive: overdue */
+  function remDue() { return S.rems.filter(function (r) { return K.parseISO(r.date) && remDays(r) >= 0; }); }
+  function remSub(r) { var p = C.projById[r.projectId]; return [T('rep_' + (REPEATS.indexOf(r.repeat) >= 0 ? r.repeat : 'once'))].concat(p ? [p.name] : []).concat(r.note ? [r.note] : []).join(' · '); }
+  function logSeen() { try { return Number(localStorage.getItem('acct.logseen')) || 0; } catch (e) { return 0; } }
+  function changesNew() { var seen = logSeen(); return S.log.filter(function (l) { return (l.act === 'edit' || l.act === 'del') && l.at > seen; }); }
+  function followList() {
+    var list = C.follow.filter(function (o) { return notifyOn(o.kind); }).map(function (o) { return Object.assign({ rank: o.level === 'late' ? 0 : 1 }, o); });
+    if (notifyOn('rem')) S.rems.forEach(function (r) { if (!K.parseISO(r.date)) return; var d = remDays(r); if (d >= -7) list.push({ kind: 'rem', rank: d >= 0 ? 0 : 1, level: d >= 0 ? 'late' : 'soon', days: d, amount: 0, rem: r }); });
+    var ch = notifyOn('changes') ? changesNew() : [];
+    list.sort(function (a, b) { return (a.rank - b.rank) || (b.days - a.days) || (b.amount - a.amount); });
+    if (ch.length) list.unshift({ kind: 'changes', n: ch.length });
+    return list;
+  }
+  function followRow(o) {
+    if (o.kind === 'changes') return '<div class="row" role="button" tabindex="0" data-act="ledger-tab" data-tab="log"><span class="dot ret">' + ic('edit') + '</span><span class="main"><span class="t">' + h('fo_changes', o.n) + '</span><span class="s">' + h('fo_changes_sub') + '</span></span><span class="amt"><button class="btn small ret" data-act="ledger-tab" data-tab="log">' + h('b_view') + '</button></span></div>';
+    var r = o.rem;
+    return '<div ' + rowAttrs('edit-rem', r.id) + '><span class="dot acc">' + ic('bell') + '</span><span class="main"><span class="t">' + esc(r.title) + '</span><span class="s">' + esc(remSub(r)) + '</span><span class="chip ' + (o.level === 'late' ? 'out' : 'ret') + '">' + esc(lateText(o.days)) + '</span></span>' +
+      '<span class="amt"><button class="btn small acc" data-act="rem-done" data-id="' + esc(r.id) + '">' + h('rem_done') + '</button></span></div>';
+  }
+  function viewReminders() {
+    var x = projHead() + projTabs('reminders') + '<p class="ptab-sub">' + h('rem_help') + '</p>';
+    var add = '<button class="btn primary" data-act="new-rem">' + ic('plus') + h('rem_new') + '</button>';
+    if (!S.rems.length) return x + '<div class="card">' + emptyBox('bell', h('rem_none'), add) + '</div>';
+    var list = S.rems.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    return x + '<div class="card">' + sec(T('rem_tab'), list.length, '<button class="link" data-act="new-rem">' + h('rem_new_plus') + '</button>') + '<div class="rows">' + list.map(function (r) {
+      var d = remDays(r), due = d >= 0;
+      return '<div ' + rowAttrs('edit-rem', r.id) + '><span class="dot ' + (due ? 'out' : 'acc') + '">' + ic('bell') + '</span><span class="main"><span class="t">' + esc(r.title) + '</span><span class="s">' + esc(remSub(r)) + '</span><span class="chip ' + (due ? 'out' : (d >= -7 ? 'ret' : '')) + '">' + esc(lateText(d)) + '</span></span>' +
+        '<span class="amt"><b class="num">' + esc(fdate(r.date)) + '</b>' + (due ? '<button class="btn small acc" data-act="rem-done" data-id="' + esc(r.id) + '">' + h('rem_done') + '</button>' : '<button class="btn small" data-act="rem-cal" data-id="' + esc(r.id) + '">' + ic('cal') + h('rem_cal') + '</button>') + '</span></div>';
+    }).join('') + '</div></div>';
+  }
+  function remForm(ctx) {
+    ctx = ctx || {};
+    var e = ctx.id ? byId('rems', ctx.id) : null, n = !e, proj = C.projById[ctx.projectId];
+    var r = e || { title: proj ? T('rem_default_who', proj.client || proj.name) : '', projectId: proj ? proj.id : '', date: K.todayISO(), repeat: 'month', note: '' };
+    openSheet({
+      type: 'rem', ctx: ctx, title: T(n ? 'rem_new' : 'rem_edit'), focus: n ? 'f-title' : '',
+      body: fText('f-title', T('rem_title'), r.title, { ph: T('rem_title_ph') }) +
+        '<div class="two">' + fDate('f-date', T('rem_date'), r.date) + fSelect('f-repeat', T('rem_repeat'), REPEATS.map(function (k) { return [k, T('rep_' + k)]; }), REPEATS.indexOf(r.repeat) >= 0 ? r.repeat : 'once') + '</div>' +
+        fSelect('f-project', T('rem_project'), [['', T('rem_no_project')]].concat(S.projects.map(function (p) { return [p.id, p.name]; })), r.projectId || '') +
+        fText('f-note', T('note'), r.note) + (n ? '' : '<div class="menu"><button type="button" class="btn block" data-act="rem-cal" data-id="' + esc(r.id) + '" style="justify-content:center">' + ic('cal') + h('rem_cal') + '</button></div>'),
+      onSubmit: function () {
+        var title = val('f-title'); if (!title) return err('f-title', T('e_rem_title')); err('f-title', '');
+        var date = needDate('f-date'); if (!date) return;
+        var rp = val('f-repeat'), o = Object.assign({}, e || {}, { id: e ? e.id : K.newId('r'), title: title.slice(0, 120), projectId: C.projById[val('f-project')] ? val('f-project') : '', date: date, repeat: REPEATS.indexOf(rp) >= 0 ? rp : 'once', anchor: K.parseISO(date).getDate(), note: val('f-note') });
+        submitting(put('rems', o));
+      },
+      onDelete: n ? null : function () { confirmSheet(T('del_rem'), T('del_text'), T('delete'), function () { return del('rems', e.id); }); }
+    });
+  }
+  function remDone(id) {
+    var r = byId('rems', id); if (!r) return;
+    if (!REP_STEP[r.repeat]) return del('rems', r.id).then(function () { toast(T('rem_done_once')); }, function () { /* toast already shown */ });
+    var next = remNext(r, C.today > r.date ? C.today : r.date);
+    put('rems', Object.assign({}, r, { date: next, lastDone: C.today })).then(function () { toast(T('rem_done_next', fdate(next)), false, 4000); }, function () { /* toast already shown */ });
+  }
+  function remCalendar(id) {
+    var r = byId('rems', id); if (!r || !K.parseISO(r.date)) return;
+    var stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z'), p = C.projById[r.projectId];
+    saveFile('reminder-' + r.date + '.ics', K.icsEvent({ date: r.date, uid: r.id + '-' + r.date, stamp: stamp, title: r.title, desc: [p ? p.name : '', r.note || ''].filter(Boolean).join(' · '), rrule: REP_RULE[r.repeat] || '' }), 'cal_saved');
+  }
+
   /* Projects and Retention share one screen: the same heading, and two switches under it */
   function projHead() {
     return head(T('nav_projects'), '', '<button class="icon-btn" data-act="loa" aria-label="' + h('loa_btn') + '">' + ic('scan') + '</button><button class="btn primary" data-act="new-project">' + h('new_project_plus') + '</button>');
@@ -567,7 +646,8 @@
   function projTabs(cur) {
     var due = C.retDue > 0 || C.retSoon > 0;
     var b = function (to, label, extra) { return '<button type="button" class="seg-b" data-act="nav" data-to="' + to + '" aria-pressed="' + (cur === to) + '">' + esc(label) + (extra || '') + '</button>'; };
-    return '<div class="seg wide ptabs">' + b('projects', T('nav_projects'), '<span class="cnt">' + S.projects.length + '</span>') + b('retention', 'Retention', due ? '<i class="pip ret" title="' + h(C.retDue > 0 ? 'tab_ret_due' : 'tab_ret_soon') + '"></i>' : '') + '</div>';
+    return '<div class="seg wide ptabs">' + b('projects', T('nav_projects'), '<span class="cnt">' + S.projects.length + '</span>') + b('retention', 'Retention', due ? '<i class="pip ret" title="' + h(C.retDue > 0 ? 'tab_ret_due' : 'tab_ret_soon') + '"></i>' : '') +
+      b('reminders', T('rem_tab'), remDue().length ? '<i class="pip ret"></i>' : (S.rems.length ? '<span class="cnt">' + S.rems.length + '</span>' : '')) + '</div>';
   }
   function viewProjects() {
     var x = projHead();
@@ -692,7 +772,7 @@
     var q = ui.q.trim().toLowerCase();
     var inProj = function (o) { return ui.proj === 'all' || (ui.proj === '__co' ? !C.projById[o.projectId] : o.projectId === ui.proj); };
     var hit = function (parts) { return !q || parts.join(' ').toLowerCase().indexOf(q) >= 0; };
-    if (ui.ledgerTab === 'log') return logList();
+    if (ui.ledgerTab === 'log') { try { localStorage.setItem('acct.logseen', String(Date.now())); } catch (e) { /* private mode */ } return logList(); }
     if (ui.ledgerTab === 'cash') {
       var list = S.pays.filter(function (p) {
         if (ui.dir !== 'all' && p.dir !== ui.dir) return false;
@@ -1112,7 +1192,7 @@
   function addMenu() {
     var item = function (act, cls, icon, t, d) { return '<button type="button" class="mi" data-act="' + act + '"><span class="dot ' + cls + '">' + ic(icon) + '</span><span><b>' + h(t) + '</b><span class="d">' + h(d) + '</span></span></button>'; };
     openSheet({ title: T('add_entry'), body: '<div class="menu">' + item('receive', 'in', 'down', 'm_receive', 'm_receive_d') + item('pay', 'out', 'up', 'm_pay', 'm_pay_d') + item('new-claim', 'acc', 'doc', 'm_claim', 'm_claim_d') +
-      item('new-bill', 'ink', 'bill', 'm_bill', 'm_bill_d') + item('new-project', 'ink', 'proj', 'm_project', 'm_project_d') + item('loa', 'ink', 'scan', 'm_loa', 'm_loa_d') + '</div>' });
+      item('new-bill', 'ink', 'bill', 'm_bill', 'm_bill_d') + item('new-project', 'ink', 'proj', 'm_project', 'm_project_d') + item('new-rem', 'acc', 'bell', 'm_rem', 'm_rem_d') + item('loa', 'ink', 'scan', 'm_loa', 'm_loa_d') + '</div>' });
   }
   function settingsSheet() {
     var st = S.settings || {}, th = themePref();
@@ -1136,6 +1216,7 @@
           row(T('theme_light_pick'), T('th_' + th.l), '<span class="throw">' + THEMES.L.map(function (k) { return sw('L', k); }).join('') + '</span>') +
           row(T('theme_dark_pick'), T('th_' + th.d), '<span class="throw">' + THEMES.D.map(function (k) { return sw('D', k); }).join('') + '</span>'),
           note('theme_hint')) +
+        grp('set_g_notify', NOTIFY.map(function (k) { return row(T('nt_' + k), '', '<button type="button" class="swt" role="switch" aria-checked="' + notifyOn(k) + '" aria-label="' + h('nt_' + k) + '" data-act="notif" data-k="' + k + '"><i></i></button>'); }).join(''), note('set_notify_note')) +
         grp('set_g_data',
           tap('export-xlsx', 'sheet', 'in', 'set_export_xlsx', 'set_export_xlsx_d') +
           tap('export-cash', 'swap', 'acc', 'set_export_cash', 'set_export_cash_d') +
@@ -1358,6 +1439,7 @@
         if (ch.length) { replaced++; extra.push(function () { return logWrite({ act: 'edit', via: 'import', coll: c, rid: r.id, kind: recKind(c, r), snap: r, ch: ch, names: logNames(r), demo: !!r.demo }); }); }
         jobs.push(function () { return put(c, r); });
       }); });
+      (Array.isArray(o.rems) ? o.rems : []).forEach(function (r) { if (okId(r) && typeof r.title === 'string' && K.parseISO(r.date)) extra.push(function () { return put('rems', r); }); });
       var have = {}; S.log.forEach(function (l) { have[l.id] = 1; });
       (Array.isArray(o.log) ? o.log : []).forEach(function (l) { if (okId(l) && !have[l.id] && typeof l.at === 'number' && typeof l.act === 'string') extra.push(function () { return store.put('log', clone(l)).catch(fail); }); });
       // the company's own details travel with the books; looks and language stay as this device has them
@@ -1570,6 +1652,15 @@
     lang: function (el) { chooseLang(el.dataset.lang); },
     'sheet-close': closeSheet,
     'log-f': function (el) { ui.logf = el.dataset.v; render(); },
+    'new-rem': function () { var r = route(); remForm(r.name === 'project' ? { projectId: r.id } : {}); },
+    'edit-rem': function (el) { remForm({ id: el.dataset.id }); },
+    'rem-done': function (el) { remDone(el.dataset.id); },
+    'rem-cal': function (el) { remCalendar(el.dataset.id); },
+    notif: function (el) {
+      var k = el.dataset.k; if (NOTIFY.indexOf(k) < 0) return;
+      var n = Object.assign({}, (S.settings && S.settings.notify) || {}); n[k] = !notifyOn(k);
+      el.setAttribute('aria-checked', String(n[k])); S.settings = Object.assign({}, S.settings, { notify: n }); saveSetting({ notify: n }); queueRender();
+    },
     'log-open': function (el) { logSheet(el.dataset.id); },
     'undo-new': function (el) {
       var c = el.dataset.coll, o = COLLS.indexOf(c) >= 0 ? byId(c, el.dataset.id) : null; $('toast').hidden = true;
@@ -1647,7 +1738,7 @@
   }, { passive: true });
 
   /* ---------- keep an open form across a page update ---------- */
-  var FORMS = { project: function (c) { projectForm(c || undefined); }, claim: claimForm, receive: receiveForm, bill: billForm, pay: payForm, party: function (c) { partyForm(c || undefined); }, settings: settingsSheet };
+  var FORMS = { project: function (c) { projectForm(c || undefined); }, claim: claimForm, receive: receiveForm, bill: billForm, pay: payForm, party: function (c) { partyForm(c || undefined); }, settings: settingsSheet, rem: remForm };
   function snapshot() {
     var form = null;
     if (sheetState && sheetState.type) {

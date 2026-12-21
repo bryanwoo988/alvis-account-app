@@ -1,7 +1,12 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.6.1';
-window.APP_DATE = '2026-12-21T12:21Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.7.0';
+window.APP_DATE = '2026-12-21T12:27Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.7.0', date: '2026-12-21', items: {
+    zh: ['新的「提醒」：设一个日期，或每个星期、每个月、每三个月、每半年、每年重复，提醒自己去收账。在 Project 那一页的第三个切换，也可以从「＋」加。', '提醒到期会显示在总览最上面；按「做好了」，重复的提醒会自动跳到下一次。', '每个提醒都可以「加进日历」，重复的也会在日历里重复。', '过了十分钟有人改账或删账，总览最上面会多一行提示，按一下就看修改记录。', '设定里多了「通知」：六种提醒各有开关。'],
+    en: ['New "Reminders": set one date, or repeat every week, month, 3 months, 6 months or year, to remind yourself to collect payment. It is the third switch on the Projects screen, and you can also add one from the + button.', 'A reminder that is due shows at the top of Overview. Tap "Done" and a repeating reminder moves to its next date by itself.', 'Each reminder can be added to your calendar, and a repeating one repeats there too.', 'When an entry is edited or deleted after the ten minutes, a line appears at the top of Overview. Tap it to see the history.', 'Settings has a new "Notifications" group, with a switch for each of the six kinds.'],
+    ms: ['"Peringatan" baharu: tetapkan satu tarikh, atau ulang setiap minggu, bulan, 3 bulan, 6 bulan atau tahun, untuk mengingatkan diri mengutip bayaran. Ia suis ketiga di skrin Projek, dan boleh juga ditambah dari butang +.', 'Peringatan yang tiba masanya dipapar di bahagian atas Ringkasan. Tekan "Selesai" dan peringatan berulang beralih ke tarikh seterusnya dengan sendiri.', 'Setiap peringatan boleh ditambah ke kalendar, dan yang berulang turut berulang di sana.', 'Apabila entri diubah atau dipadam selepas sepuluh minit, satu baris muncul di bahagian atas Ringkasan. Tekan untuk melihat sejarah.', 'Tetapan ada kumpulan "Pemberitahuan" baharu, dengan suis bagi setiap satu daripada enam jenis.']
+  } },
   { v: '1.6.1', date: '2026-12-21', items: {
     zh: ['被删的账在修改记录里打开，也看得到它当初是几时加的。', '打开表格时，底下那行提示会先收起来，不再挡住内容。'],
     en: ['A deleted entry opened from the history now also shows when it was first added.', 'The short message at the bottom now steps aside when a form opens, so it no longer covers it.'],

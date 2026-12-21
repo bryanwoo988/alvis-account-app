@@ -293,8 +293,8 @@
     var escT = function (t) { return String(t == null ? '' : t).replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\r?\n/g, '\\n'); };
     var stamp = String(o.stamp || '20260101T000000Z');
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Accounting App//EN', 'BEGIN:VEVENT', 'UID:' + escT(o.uid || (d + '-retention')) + '@accounting-app',
-      'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + d, 'DTEND;VALUE=DATE:' + next, 'SUMMARY:' + escT(o.title), 'DESCRIPTION:' + escT(o.desc),
-      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + escT(o.title), 'TRIGGER:PT9H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n') + '\r\n';
+      'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + d, 'DTEND;VALUE=DATE:' + next, 'SUMMARY:' + escT(o.title), 'DESCRIPTION:' + escT(o.desc)].concat(o.rrule ? ['RRULE:' + o.rrule] : []).concat([
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + escT(o.title), 'TRIGGER:PT9H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR']).join('\r\n') + '\r\n';
   }
 
   /* CSV text, with a BOM so Excel reads the Chinese correctly */
