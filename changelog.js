@@ -1,7 +1,12 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.4.1';
-window.APP_DATE = '2026-12-21T11:53Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.4.2';
+window.APP_DATE = '2026-12-21T11:57Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.4.2', date: '2026-12-21', items: {
+    zh: ['设定里的备份改叫「导出备份档」和「导入备份档」，比较好找。', '导入备份时，公司名字、钱的单位和收账提醒金额也会一起带过来。', '「已更新到新版本」那一行字停久一点，看得清楚。'],
+    en: ['The backup rows in Settings are now called "Export backup file" and "Import backup file", so they are easier to find.', 'An import now also brings the company name, the currency and the collection reminder amount.', 'The "Updated to the new version" line stays a little longer, so it can be read.'],
+    ms: ['Baris sandaran dalam Tetapan kini dinamakan "Eksport fail sandaran" dan "Import fail sandaran", supaya lebih mudah dicari.', 'Import kini turut membawa nama syarikat, mata wang dan jumlah peringatan kutipan.', 'Baris "Dikemas kini ke versi baharu" kekal lebih lama supaya sempat dibaca.']
+  } },
   { v: '1.4.1', date: '2026-12-21', items: {
     zh: ['设定里的版本那一行，会写这个版本是几时更新的。'],
     en: ['The version row in Settings now says when this version was published.'],

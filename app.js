@@ -104,9 +104,9 @@
     qr: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 19h1"/>'
   };
   function ic(n) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + I[n] + '</svg>'; }
-  function toast(msg, bad) {
+  function toast(msg, bad, ms) {
     var t = $('toast'); t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false;
-    clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, bad ? 5000 : 2400);
+    clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, ms || (bad ? 5000 : 2400));
   }
 
   /* ---------- saving ---------- */
@@ -990,7 +990,7 @@
       setInterval(function () { if (!document.hidden) checkUpdate(); }, 30 * 60e3);
     } catch (e) { /* not available */ }
     var up = false; try { up = sessionStorage.getItem('acct.updated'); sessionStorage.removeItem('acct.updated'); } catch (e) { /* private mode */ }
-    if (up) { var say = function () { setTimeout(function () { toast(T('upd_done')); }, 1200); }; if (document.hidden) document.addEventListener('visibilitychange', say, { once: true }); else say(); }
+    if (up) { var say = function () { setTimeout(function () { toast(T('upd_done'), false, 6000); }, 1200); }; if (document.hidden) document.addEventListener('visibilitychange', say, { once: true }); else say(); }
   }
   function saveSetting(patch) {
     if (store && boot.mode === 'ok') store.setSettings(JSON.parse(JSON.stringify(Object.assign({}, S.settings, patch)))).catch(function () { /* still holds on this device */ });
@@ -1115,7 +1115,14 @@
       if (!o || o.app !== 'accounting-app' || !COLLS.every(function (c) { return Array.isArray(o[c]); })) throw new Error('bad');
       var jobs = [];
       COLLS.forEach(function (c) { o[c].forEach(function (r) { if (r && typeof r === 'object' && typeof r.id === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(r.id)) jobs.push(function () { return put(c, r); }); }); });
-      confirmSheet(T('restore_title'), T('restore_text', jobs.length), T('restore_yes'), function () { return runAll(jobs); }, T('restored', jobs.length));
+      // the company's own details travel with the books; looks and language stay as this device has them
+      var bs = o.settings && typeof o.settings === 'object' ? o.settings : {}, patch = {};
+      if (typeof bs.company === 'string' && bs.company.trim()) patch.company = bs.company.trim().slice(0, 80);
+      if (typeof bs.currency === 'string' && /^[A-Za-z$€£¥. ]{1,6}$/.test(bs.currency.trim())) patch.currency = bs.currency.trim();
+      if (K.num(bs.triggerAmount) > 0) patch.triggerAmount = K.num(bs.triggerAmount);
+      confirmSheet(T('restore_title'), T('restore_text', jobs.length), T('restore_yes'), function () {
+        return runAll(jobs).then(function () { if (Object.keys(patch).length && store) return store.setSettings(JSON.parse(JSON.stringify(Object.assign({}, S.settings, patch)))); });
+      }, T('restored', jobs.length));
     }).catch(function () { toast(T('restore_bad'), true); });
   }
   function chooseLang(l) {
