@@ -1,7 +1,12 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.8.1';
-window.APP_DATE = '2026-12-21T16:20Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.9.0';
+window.APP_DATE = '2026-12-21T23:29Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.9.0', date: '2026-12-22', items: {
+    zh: ['手机通知：登入后，在设定的「通知」里打开「这台手机的通知」。iPhone 要先把 app 加到主画面，再从主画面打开。', '到期的事每天早上 9 点通知一次：要收的 Claim、要付的账单、Retention、欠款到了提醒金额、自己设的提醒。', '有人在十分钟之后修改或删除账目，被邀请来看的人会马上收到通知；有人用邀请码加入，写账的人会马上收到通知。'],
+    en: ['Notifications on the phone: after signing in, turn on "Notifications on this phone" under Notifications in Settings. On iPhone, first add the app to the Home Screen and open it from there.', 'What is due is sent once each morning at 9:00: claims to collect, bills to pay, retention, an amount owed that reached your figure, and your own reminders.', 'When an entry is edited or deleted after its ten minutes, the people invited to view are told at once. When someone joins with the invitation code, the owner is told at once.'],
+    ms: ['Pemberitahuan pada telefon: selepas log masuk, hidupkan "Pemberitahuan pada telefon ini" di bawah Pemberitahuan dalam Tetapan. Pada iPhone, tambah aplikasi ke Skrin Utama dahulu dan buka dari sana.', 'Perkara yang tiba masanya dihantar sekali setiap pagi pada 9:00: claim untuk dikutip, bil untuk dibayar, retention, hutang yang mencapai angka anda, dan peringatan anda sendiri.', 'Apabila entri diubah atau dipadam selepas sepuluh minit, orang yang dijemput untuk melihat diberitahu serta-merta. Apabila seseorang menyertai dengan kod jemputan, pemilik diberitahu serta-merta.']
+  } },
   { v: '1.8.1', date: '2026-12-22', items: {
     zh: ['把 app 加到手机主画面时，现在有正式的图标。', '登入或云端没设定好时，会用一句话说清楚是哪一步没做好。', '为手机通知做好准备（还没开启）。'],
     en: ['The app now has a proper icon when you add it to the phone\'s Home Screen.', 'If sign-in or the cloud is not fully set up, the app now says in one line which set-up step is missing.', 'Groundwork for notifications on the phone (not turned on yet).'],

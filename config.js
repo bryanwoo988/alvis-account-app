@@ -14,5 +14,5 @@ window.FIREBASE_CONFIG = {
 };
 
 /* Web Push key for notifications on the phone (Firebase console > Project settings > Cloud Messaging > Web Push
-   certificates). It is a public key. While it is '', the app shows no phone notifications switch. */
-window.FCM_VAPID_KEY = '';
+   certificates). It is a public key. With '' here, the app shows no phone notifications switch. */
+window.FCM_VAPID_KEY = 'BMvy3kjkplthVr6jpXvaDtiUZb_m22rtP6MhM6cg9Geer4hUWjLY6oNw9TsP9K0rvhdDcUbaPQ6vd_U1PQG3G10';
