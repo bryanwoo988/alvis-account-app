@@ -6,8 +6,6 @@ retention money comes back. Chinese, English and Bahasa Melayu.
 
 Plain HTML, CSS and JavaScript. No build step: open `index.html` from any static host.
 
-To host it with GitHub Pages: Settings, Pages, Deploy from a branch, `main`, `/ (root)`.
-
 ## Files
 
 - `index.html`: the page, and the small script that applies the look before the page draws.
@@ -30,4 +28,5 @@ Reading an LOA or agreement needs Claude, so it only works when the page is open
 
 ## When you change something
 
-Add a line to `changelog.js`, raise `APP_VERSION`, and raise `CACHE` in `sw.js`.
+Add a line to `changelog.js`, raise `APP_VERSION`, and set `V` in `sw.js` to `accounting-app-v` + that version.
+Every release needs a new version: phones keep one saved copy per version, and the new `V` is what makes the app say "New version available" (the same way Map Notes does it).

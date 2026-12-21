@@ -1,6 +1,11 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.3.0';
+window.APP_VERSION = '1.4.0';
 window.CHANGELOG = [
+  { v: '1.4.0', date: '2026-12-21', items: {
+    zh: ['有新版本时会通知：app 开着时跳一条「有新版本 · 更新」，刚打开时直接换成新版并告诉你。', '设定里多一行，按一下就检查有没有新版本。', 'Retention 搬进 Project 那一页，上面有「Project」和「Retention」两个切换。', '设定放进底部的选单，画面右上角的齿轮拿掉了。'],
+    en: ['You are told when there is a new version: a "New version available · Update" bar while the app is open, and when you have just opened it the new version goes in at once and a line says so.', 'Settings has a row that checks for a new version when you tap it.', 'Retention now lives on the Projects screen, behind two switches at the top: Projects and Retention.', 'Settings is in the bottom menu, and the gear at the top right is gone.'],
+    ms: ['Anda dimaklumkan apabila ada versi baharu: bar "Versi baharu tersedia · Kemas kini" semasa aplikasi dibuka, dan jika baru dibuka versi baharu terus dipasang dan satu baris memaklumkannya.', 'Tetapan ada satu baris yang menyemak versi baharu apabila ditekan.', 'Retention kini berada di skrin Projek, di sebalik dua suis di atas: Projek dan Retention.', 'Tetapan berada dalam menu bawah, dan ikon gear di kanan atas dibuang.']
+  } },
   { v: '1.3.0', date: '2026-12-21', items: {
     zh: ['设定重新整理：分成公司、显示、下载和备份、关于四组，每一行一样高，字在左、按钮在右。', '在设定里打的公司名字、钱的单位和收账提醒金额，离开格子就会保存。', '八种外观改成一排圆点，选了哪个会写出名字。', '画面往下滑时，圆形的「＋」按钮会先让开，不再盖住金额和按钮。', '示范资料的提示条变小，第一页的四个步骤改成 1 到 4 的编号。'],
     en: ['Settings is tidied into four groups: Company, Display, Export and backup, About. Every row is the same height, with the label on the left and the control on the right.', 'Company name, currency and the collection reminder amount are kept as soon as you leave the box.', 'The eight looks are now a row of dots, and the one you picked is named.', 'The round "+" button steps aside while you scroll down, so it no longer covers amounts and buttons.', 'The sample-data notice is smaller, and the four steps on the first screen are numbered 1 to 4.'],

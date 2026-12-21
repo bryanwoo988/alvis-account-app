@@ -172,7 +172,7 @@
     $('brand-name').textContent = appName();
     if (!inClaude) document.title = appName();
     Array.prototype.forEach.call(document.querySelectorAll('.nav-btn'), function (b) {
-      var on = b.dataset.go === r.name || (r.name === 'project' && b.dataset.go === 'projects') || (r.name === 'party' && b.dataset.go === 'parties');
+      var on = b.dataset.go === r.name || ((r.name === 'project' || r.name === 'retention') && b.dataset.go === 'projects') || (r.name === 'party' && b.dataset.go === 'parties');
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     var main = $('main');
@@ -182,6 +182,7 @@
     }
     $('fab').hidden = boot.mode !== 'ok';
     $('fab').classList.remove('away');
+    if (UPD.ready) paintUpd();
     if (boot.mode === 'off') { main.innerHTML = banners(); return; }
     var a = document.activeElement;
     if (a && a.id === 'q' && r.name === 'ledger' && $('ledger-list')) { $('ledger-list').innerHTML = ledgerList(); return; }
@@ -208,7 +209,7 @@
     return '<div class="head' + (back ? ' detail' : '') + '">' + (back ? '<button class="icon-btn" data-act="nav" data-to="' + back + '" aria-label="' + h('back') + '">' + ic('back') + '</button>' : '') +
       '<div class="head-t"><h1>' + esc(title) + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>' + (right || '') + '</div>';
   }
-  function gearBtn() { return '<button class="icon-btn only-mobile" data-act="settings" aria-label="' + h('settings') + '">' + ic('gear') + '</button>'; }
+  function gearBtn() { return ''; }   /* Settings now sits in the menu, so screens carry no gear of their own */
   /* a figure with the cents set smaller, so the eye lands on the part that matters */
   function big(n, noCur) { var s = K.fmtNum(n), i = s.lastIndexOf('.'); return (noCur ? '' : '<small>' + esc(cur()) + '</small>') + s.slice(0, i) + '<i>' + s.slice(i) + '</i>'; }
   var TILE_IC = { 'in': 'down', out: 'up', ret: 'lock', acc: 'coins' };
@@ -328,9 +329,19 @@
       '<div class="donut-c"><span>' + h('spend_total') + '</span><b class="num">' + K.fmtNum(t.cost).replace(/\.\d+$/, '') + '</b></div></div><div class="lg">' + rows + '</div></div></div></div>';
   }
 
+  /* Projects and Retention share one screen: the same heading, and two switches under it */
+  function projHead() {
+    return head(T('nav_projects'), '', '<button class="icon-btn" data-act="loa" aria-label="' + h('loa_btn') + '">' + ic('scan') + '</button><button class="btn primary" data-act="new-project">' + h('new_project_plus') + '</button>');
+  }
+  function projTabs(cur) {
+    var due = C.retDue > 0 || C.retSoon > 0;
+    var b = function (to, label, extra) { return '<button type="button" class="seg-b" data-act="nav" data-to="' + to + '" aria-pressed="' + (cur === to) + '">' + esc(label) + (extra || '') + '</button>'; };
+    return '<div class="seg wide ptabs">' + b('projects', T('nav_projects'), '<span class="cnt">' + S.projects.length + '</span>') + b('retention', 'Retention', due ? '<i class="pip ret" title="' + h(C.retDue > 0 ? 'tab_ret_due' : 'tab_ret_soon') + '"></i>' : '') + '</div>';
+  }
   function viewProjects() {
-    var x = head(T('nav_projects'), '', '<button class="icon-btn" data-act="loa" aria-label="' + h('loa_btn') + '">' + ic('scan') + '</button><button class="btn primary" data-act="new-project">' + h('new_project_plus') + '</button>');
+    var x = projHead();
     if (!S.projects.length) return x + '<div class="card">' + emptyBox('proj', h('no_project_hint')) + '</div>';
+    x += projTabs('projects');
     var list = S.projects.slice().sort(function (a, b) {
       var o = { active: 0, done: 1, settled: 2 }, d = o[C.stats[a.id].status] - o[C.stats[b.id].status];
       return d || ((b.startDate || '') < (a.startDate || '') ? -1 : 1);
@@ -534,7 +545,7 @@
   }
 
   function viewRetention() {
-    var t = C.total, x = head('Retention', h('ret_sub'), gearBtn());
+    var t = C.total, x = projHead() + projTabs('retention') + '<p class="ptab-sub">' + h('ret_sub') + '</p>';
     var backPct = t.retHeld > 0 ? Math.min(100, t.retReceived / t.retHeld * 100) : 0;
     x += '<section class="hero ret"><div class="hero-lbl">' + h('ret_open') + '</div><div class="hero-val num">' + big(t.retOutstanding) + '</div>' +
       '<div class="track onhero"><i class="got" style="width:' + backPct.toFixed(1) + '%"></i></div>' +
@@ -895,7 +906,8 @@
           '<label class="set-r tap" for="f-restore">' + tapIn('ul', 'ink', 'set_backup_load', 'set_backup_load_d') + '</label><input id="f-restore" type="file" accept="application/json,.json" hidden>',
           note(inClaude ? 'set_where_text' : 'set_where_local')) +
         grp('set_g_about',
-          tap('versions', 'clock', 'ink', 'version_history', '', 'v' + (window.APP_VERSION || '')) +
+          (swOK ? verRow() : '') +
+          tap('versions', 'clock', 'ink', 'version_history', '', swOK ? '' : 'v' + (window.APP_VERSION || '')) +
           tap('share', 'qr', 'ink', 'share_app', 'share_app_d') +
           (hasDemo() ? tap('clear-demo', 'trash', 'out', 'demo_clear', 'demo_clear_d') : '')),
       onMount: function () {
@@ -915,6 +927,66 @@
         submitting(store.setSettings(JSON.parse(JSON.stringify(o))).catch(fail));
       }
     });
+  }
+  /* ---------- new versions, the way Map Notes does it ----------
+     Only for the copy on its own web address. Checked when the app opens, each time you come back to it and every
+     30 minutes. Just opened or just back, and not in the middle of something: the new version is put in at once and a
+     short line says so. Otherwise a small "New version · Update" bar shows, and Settings has a row to check by hand. */
+  var swOK = !inClaude && 'serviceWorker' in navigator && location.protocol === 'https:';
+  var UPD = { reg: null, ready: false, checking: false, seen: Date.now() }, reloadedForSW = false;
+  var SWV = 'accounting-app-v' + (window.APP_VERSION || '');
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  /* never reload over an open form or while something is being typed */
+  function safeToReload() { var a = document.activeElement; return !sheetState && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
+  function applyUpdate() {
+    if (reloadedForSW) return; reloadedForSW = true;
+    try { sessionStorage.setItem('acct.updated', '1'); } catch (e) { /* private mode */ }
+    location.reload();
+  }
+  function verRow() {
+    var st = UPD.ready ? '<span class="vchip up">' + h('ver_update') + '</span>' : UPD.checking ? '<span class="vchip">' + h('ver_checking') + '</span>' : '<span class="vchip ok">' + ic('check') + h('ver_latest') + '</span>';
+    return '<button type="button" class="set-r tap" id="verc" data-act="check-update"><span class="dot acc">' + ic('bars') + '</span><span class="set-t"><b>' + h('app_name') + ' v' + esc(window.APP_VERSION || '') + '</b><span class="d">' + h(UPD.ready ? 'ver_tap_update' : 'ver_tap_check') + '</span></span>' + st + '</button>';
+  }
+  function paintVer() { var el = $('verc'); if (el) el.outerHTML = verRow(); }
+  function paintUpd() {
+    var el = $('upd'); if (!el) return;
+    if (!UPD.ready) { el.hidden = true; return; }
+    el.innerHTML = '<span class="upd-t">' + h('upd_ready') + '</span><button type="button" data-act="apply-update">' + h('upd_now') + '</button>'; el.hidden = false;
+  }
+  function updateFound() {
+    if (UPD.ready) return; UPD.ready = true;
+    if (document.hidden || (Date.now() - UPD.seen < 5000 && safeToReload())) return applyUpdate();   // just opened / came back
+    paintVer(); paintUpd();
+  }
+  function checkUpdate() { if (UPD.reg) { try { UPD.reg.update().catch(function () { /* offline */ }); } catch (e) { /* ignore */ } } }
+  function checkNow() {
+    if (UPD.ready) return applyUpdate();
+    if (UPD.checking) return; UPD.checking = true; paintVer();
+    var t0 = Date.now(), ask = UPD.reg ? UPD.reg.update() : Promise.resolve();
+    Promise.race([ask, sleep(8000)]).catch(function () { /* offline */ }).then(function () {
+      if (!(UPD.reg && (UPD.reg.installing || UPD.reg.waiting))) return;
+      return new Promise(function (res) { var n = 0, iv = setInterval(function () { if (UPD.ready || ++n > 50) { clearInterval(iv); res(); } }, 200); });   // never left running
+    }).then(function () { return sleep(Math.max(0, 700 - (Date.now() - t0))); }).then(function () {   // "Checking…" stays long enough to be seen
+      UPD.checking = false; paintVer();
+      if (!UPD.ready) toast(navigator.onLine === false ? T('ver_offline') : T('ver_none'));
+    });
+  }
+  function startUpdates() {
+    if (!swOK) return;
+    try {
+      var sw = navigator.serviceWorker, hadSW = !!sw.controller;
+      sw.register('sw.js', { updateViaCache: 'none' }).then(function (r) { UPD.reg = r; return r.update(); }).catch(function () { /* not available */ });
+      // a new worker took over: only a new version if it isn't the one this page already is
+      sw.addEventListener('message', function (e) { if (e.data && e.data.version && e.data.version !== SWV) updateFound(); });
+      sw.addEventListener('controllerchange', function () { if (hadSW && sw.controller) sw.controller.postMessage('version'); });
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) { if (UPD.ready && safeToReload()) applyUpdate(); }   // going to the background: update unseen
+        else { UPD.seen = Date.now(); checkUpdate(); }
+      });
+      setInterval(function () { if (!document.hidden) checkUpdate(); }, 30 * 60e3);
+    } catch (e) { /* not available */ }
+    var up = false; try { up = sessionStorage.getItem('acct.updated'); sessionStorage.removeItem('acct.updated'); } catch (e) { /* private mode */ }
+    if (up) { var say = function () { setTimeout(function () { toast(T('upd_done')); }, 1200); }; if (document.hidden) document.addEventListener('visibilitychange', say, { once: true }); else say(); }
   }
   function saveSetting(patch) {
     if (store && boot.mode === 'ok') store.setSettings(JSON.parse(JSON.stringify(Object.assign({}, S.settings, patch)))).catch(function () { /* still holds on this device */ });
@@ -1262,6 +1334,8 @@
     'party-kind': function (el) { ui.partyKind = el.dataset.v; render(); },
     'load-demo': loadDemo,
     'clear-demo': clearDemo,
+    'apply-update': applyUpdate,
+    'check-update': checkNow,
     'export-cash': function () { exportCSV('cash'); },
     'export-docs': function () { exportCSV('docs'); },
     ics: calendarFile,
@@ -1350,7 +1424,7 @@
       cl.use('sample').then(function (s) { sampleFn = s || null; }, function () { sampleFn = null; });
     } else {
       store = localStore(); store.start(onData, onSettings, onError);
-      if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js'); } catch (e) { /* not available */ } }
+      startUpdates();
     }
   }
   var hot = window.claude && window.claude.hot;
