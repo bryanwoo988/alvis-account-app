@@ -49,3 +49,20 @@ Setting up the Firebase project (free Spark plan):
 How it is laid out: one set of books per owner at `books/{ownerUid}`; only the owner writes; people who join with the
 code can read everything and change nothing; every add, edit and delete is written together with a line in `log`, and
 the rules refuse an edit or delete that comes without one. Lines in `log` cannot be changed or removed.
+
+## Notifications on the phone (off until set up)
+
+The app side is in `cloud.js` (the "Notifications on this phone" switch in Settings) and `sw.js` (shows a push).
+The server side is in `functions/`: three small Cloud Functions that send through Firebase Cloud Messaging.
+Cloud Functions need the project to be on the Blaze plan.
+
+- `entryChanged`: an entry was edited or deleted after its ten minutes: the people invited to view are told.
+- `viewerJoined`: someone joined with the invitation code: the owner is told.
+- `morning`: every day at 9:00 (Malaysia time) the owner is told what became due since the last morning.
+
+Set-up: put the project's Web Push public key in `config.js` as `window.FCM_VAPID_KEY`, then deploy from the repo:
+
+    cp core.js i18n.js functions/ && (cd functions && npm install) && firebase deploy --only firestore:rules,functions --project alvis-account-app
+
+`functions/core.js` and `functions/i18n.js` are copies of the app's own files, so the server counts and words things
+exactly as the app does. Copy them again and redeploy when the server code changes.

@@ -29,7 +29,7 @@
     if (LANGS.indexOf(l) < 0) return;
     lang = l;
     document.documentElement.lang = { zh: 'zh-Hans', en: 'en', ms: 'ms' }[l];
-    if (remember) { langLocal = true; try { localStorage.setItem('acct.lang', l); } catch (e) { /* private mode */ } }
+    if (remember) { langLocal = true; try { localStorage.setItem('acct.lang', l); } catch (e) { /* private mode */ } if (typeof CLD !== 'undefined' && CLD && CLD.push) CLD.push.lang(l); }
   }
   try { var l0 = localStorage.getItem('acct.lang'); if (LANGS.indexOf(l0) >= 0) { lang = l0; langLocal = true; } } catch (e) { /* private mode */ }
   setLang(lang, false);
@@ -653,6 +653,24 @@
         toast(T('cl_moved', recs), false, 5000);
       });
     }, function (e) { cloudWhy = cloudSetupMsg(e); if (!cloudWhy) return cloudFail(e); if (sheetState && sheetState.type === 'account') accountSheet(); toast(cloudWhy, true, 8000); });
+  }
+  /* "Notifications on this phone": the switch that lets the server send this phone a notification */
+  var pushBusy = false;
+  function pushRow(row) {
+    if (!CLD || !CLD.push) return '';
+    var st = CLD.push.state(); if (st === 'none') return '';
+    var can = (st === 'on' || st === 'off') && !pushBusy;
+    return row(T('push_phone'), T({ ios: 'push_ios', unsupported: 'push_unsupported', signedout: 'push_signedout', blocked: 'push_blocked', off: 'push_off_d', on: 'push_on_d' }[st]),
+      '<button type="button" class="swt" role="switch" aria-checked="' + (st === 'on') + '" aria-label="' + h('push_phone') + '" data-act="push-toggle"' + (can ? '' : ' disabled') + '><i></i></button>');
+  }
+  function settingsRefresh() { if (sheetState && sheetState.type === 'settings') { var kept = keepFields(); settingsSheet(); putFields(kept); } }
+  function pushToggle() {
+    if (!CLD || !CLD.push || pushBusy) return;
+    var was = CLD.push.state(); if (was !== 'on' && was !== 'off') return;
+    pushBusy = true; settingsRefresh();
+    (was === 'on' ? CLD.push.disable() : CLD.push.enable()).then(function (r) {
+      pushBusy = false; settingsRefresh(); toast(T(r === 'on' ? 'push_on_toast' : r === 'blocked' ? 'push_blocked' : 'push_off_toast'), r === 'blocked', 5000);
+    }, function () { pushBusy = false; settingsRefresh(); toast(T('push_fail'), true, 6000); });
   }
   function accountRow() {   /* the row at the top of Settings */
     var u = CLD.user(), b = curBook();
@@ -1360,7 +1378,7 @@
           row(T('theme_light_pick'), T('th_' + th.l), '<span class="throw">' + THEMES.L.map(function (k) { return sw('L', k); }).join('') + '</span>') +
           row(T('theme_dark_pick'), T('th_' + th.d), '<span class="throw">' + THEMES.D.map(function (k) { return sw('D', k); }).join('') + '</span>'),
           note('theme_hint')) +
-        (RO ? '' : grp('set_g_notify', NOTIFY.concat(CLD && store && store.cloud && !RO ? ['viewer'] : []).map(function (k) { return row(T('nt_' + k), '', '<button type="button" class="swt" role="switch" aria-checked="' + notifyOn(k) + '" aria-label="' + h('nt_' + k) + '" data-act="notif" data-k="' + k + '"><i></i></button>'); }).join(''), note(CLD ? 'set_notify_note_cloud' : 'set_notify_note'))) +
+        (RO ? (pushRow(row) ? grp('set_g_notify', pushRow(row), note('push_note_ro')) : '') : grp('set_g_notify', pushRow(row) + NOTIFY.concat(CLD && store && store.cloud && !RO ? ['viewer'] : []).map(function (k) { return row(T('nt_' + k), '', '<button type="button" class="swt" role="switch" aria-checked="' + notifyOn(k) + '" aria-label="' + h('nt_' + k) + '" data-act="notif" data-k="' + k + '"><i></i></button>'); }).join(''), note(pushRow(row) ? 'set_notify_note_push' : CLD ? 'set_notify_note_cloud' : 'set_notify_note'))) +
         grp('set_g_data',
           tap('export-xlsx', 'sheet', 'in', 'set_export_xlsx', 'set_export_xlsx_d') +
           tap('export-cash', 'swap', 'acc', 'set_export_cash', 'set_export_cash_d') +
@@ -1811,6 +1829,7 @@
     'log-f': function (el) { ui.logf = el.dataset.v; render(); },
     account: function () { if (CLD) accountSheet(); },
     'cl-sign-in': cloudSignIn,
+    'push-toggle': pushToggle,
     'cl-sign-out': function () { confirmSheet(T('cl_sign_out'), T('cl_sign_out_text'), T('cl_sign_out'), function () { return CLD.signOut(); }, T('cl_signed_out')); },
     'cl-own': startOwnBooks,
     'cl-open': function (el) { try { localStorage.setItem('acct.book', el.dataset.id); } catch (e) { /* private mode */ } closeSheet(); cloudChanged(); go('overview'); },

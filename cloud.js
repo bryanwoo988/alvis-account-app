@@ -15,7 +15,8 @@
   var CL = { user: null, known: false, booksKnown: false, books: [], error: null, loading: null, auth: null, db: null, unsub: null };
   var heard = [];
   function emit() { heard.slice().forEach(function (f) { try { f(); } catch (e) { /* a listener's own problem */ } }); }
-  function loadScript(src) { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.async = false; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+  var loaded = {};
+  function loadScript(src) { return loaded[src] || (loaded[src] = new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.async = false; s.onload = ok; s.onerror = function (e) { delete loaded[src]; no(e); }; document.head.appendChild(s); })); }
   var CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no 0/O/1/I, so a code read out loud is not mistyped
   function genCode() { var a = new Uint8Array(6); (window.crypto || window.msCrypto).getRandomValues(a); return Array.prototype.map.call(a, function (b) { return CODE_ABC[b % CODE_ABC.length]; }).join(''); }
   function okCode(c) { return /^[A-Z0-9]{6,12}$/.test(c || ''); }
@@ -36,7 +37,7 @@
       return CL.db.enablePersistence({ synchronizeTabs: true }).catch(function () { /* private mode, or an old browser: works online only */ });
     }).then(function () {
       CL.auth.getRedirectResult().catch(function () { /* nothing to pick up */ });
-      CL.auth.onAuthStateChanged(function (u) { CL.user = u; CL.known = true; watchBooks(); emit(); });
+      CL.auth.onAuthStateChanged(function (u) { CL.user = u; CL.known = true; watchBooks(); emit(); if (u) setTimeout(push.start, 3000); });
       return true;
     }).catch(function (e) { CL.error = e; CL.known = true; emit(); return false; });
     return CL.loading;
@@ -69,7 +70,8 @@
       throw e;
     }).finally(function () { signingIn = false; });
   }
-  function signOut() { return CL.auth ? CL.auth.signOut() : Promise.resolve(); }
+  /* signing out also stops this phone's notifications for the account, so the next person on the phone gets none */
+  function signOut() { if (!CL.auth) return Promise.resolve(); return push.disable().catch(function () { /* offline: sign out anyway */ }).then(function () { return CL.auth.signOut(); }); }
 
   /* my own company's books: one per account, under my own id */
   function createOwn(name) {
@@ -151,6 +153,51 @@
     return st;
   }
 
+  /* ---------- notifications on this phone (Firebase Cloud Messaging) ----------
+     The server (functions/) writes and sends them. This part only asks the phone for permission and keeps the phone's
+     address (its token) on the person's own profile, with the language to write in. Off until config.js has FCM_VAPID_KEY. */
+  var VAPID = window.FCM_VAPID_KEY || '';
+  function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* private mode */ } return null; }
+  function pushCan() { return !!(CFG && !CFG.emulatorHost && VAPID && 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window && location.protocol === 'https:'); }
+  function myDoc() { return CL.db.collection('users').doc(CL.user.uid); }
+  function pushToken() {
+    return loadScript('vendor/firebase-messaging-compat.js').then(function () { return navigator.serviceWorker.ready; }).then(function (reg) {
+      return firebase.messaging().getToken({ vapidKey: VAPID, serviceWorkerRegistration: reg });
+    }).then(function (tk) {
+      if (!tk || !CL.user) return '';
+      var old = ls('acct.pushtk'), up = { pushTokens: FV().arrayUnion(tk), lang: ls('acct.lang') || 'en', name: me().name, seen: Date.now() };
+      ls('acct.pushtk', tk);
+      return myDoc().set(up, { merge: true }).then(function () { if (old && old !== tk) return myDoc().update({ pushTokens: FV().arrayRemove(old) }).catch(function () { /* tidy next time */ }); }).then(function () { return tk; });
+    });
+  }
+  var push = {
+    /* 'none': not set up in config · 'unsupported': this browser cannot · 'ios': iPhone, not opened from the Home Screen ·
+       'signedout' · 'blocked': refused in the phone's settings · 'off' · 'on' */
+    state: function () {
+      if (!CFG || !VAPID) return 'none';
+      if (!pushCan()) return /iPhone|iPad|iPod/.test(navigator.userAgent || '') && !(navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)) ? 'ios' : 'unsupported';
+      if (!CL.user) return 'signedout';
+      if (Notification.permission === 'denied') return 'blocked';
+      return Notification.permission === 'granted' && ls('acct.push') === CL.user.uid ? 'on' : 'off';
+    },
+    /* at start and after sign-in: keep the saved address fresh, without ever asking by itself */
+    start: function () { if (push.state() === 'on') pushToken().catch(function () { /* next start */ }); },
+    enable: function () {
+      if (!pushCan() || !CL.user) return Promise.resolve(push.state());
+      return Promise.resolve(Notification.requestPermission()).then(function (p) {
+        if (p !== 'granted') return push.state();
+        return pushToken().then(function (tk) { if (!tk) throw new Error('no token'); ls('acct.push', CL.user.uid); return 'on'; });
+      });
+    },
+    disable: function () {
+      var tk = ls('acct.pushtk'); ls('acct.push', null); ls('acct.pushtk', null);
+      if (!tk || !CL.user || !CL.db) return Promise.resolve('off');
+      return myDoc().update({ pushTokens: FV().arrayRemove(tk) }).then(function () { return 'off'; }, function () { return 'off'; });
+    },
+    /* the language notifications are written in follows the app's language */
+    lang: function (l) { if (push.state() === 'on') myDoc().set({ lang: l }, { merge: true }).catch(function () { /* next start */ }); }
+  };
+
   window.AcctCloud = {
     on: !!CFG,
     init: init,
@@ -160,6 +207,7 @@
     error: function () { return CL.error; },
     user: function () { return CL.user ? Object.assign({ uid: CL.user.uid }, me()) : null; },
     books: function () { return CL.books.slice(); },
+    push: push,
     signIn: signIn, signOut: signOut, createOwn: createOwn, newCode: newCode, join: join, drop: drop, openStore: openStore, okCode: okCode,
     /* local testing against the emulator only: sign in as a made-up Google person */
     testSignIn: function (p) { if (!CFG || !CFG.emulatorHost) return Promise.reject(new Error('emulator only')); return CL.auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(JSON.stringify(p))); }

@@ -1,7 +1,7 @@
 /* Offline support and updates for the copy that runs on its own web address, done the way Map Notes does it.
    V must be 'accounting-app-v' + APP_VERSION (changelog.js): the page compares the two to know a new version came. */
-var V = 'accounting-app-v1.8.0';
-var SHELL = ['./', 'index.html', 'styles.css', 'config.js', 'changelog.js', 'i18n.js', 'core.js', 'cloud.js', 'app.js', 'icon.svg', 'manifest.webmanifest', 'vendor/qrcode.js', 'vendor/firebase-app-compat.js', 'vendor/firebase-auth-compat.js', 'vendor/firebase-firestore-compat.js'];
+var V = 'accounting-app-v1.8.1';
+var SHELL = ['./', 'index.html', 'styles.css', 'config.js', 'changelog.js', 'i18n.js', 'core.js', 'cloud.js', 'app.js', 'icon.svg', 'manifest.webmanifest', 'vendor/qrcode.js', 'vendor/firebase-app-compat.js', 'vendor/firebase-auth-compat.js', 'vendor/firebase-firestore-compat.js', 'icon-192.png'];
 /* install: fetch every file straight from the server (past the HTTP cache, under an address no cache has seen)
    so a new version is really new, and all its files belong to the same version */
 self.addEventListener('install', function (e) {
@@ -30,5 +30,22 @@ self.addEventListener('fetch', function (e) {
       if (hit) return hit;
       return fetch(e.request).then(function (r) { if (r && r.ok && e.request.mode !== 'navigate') c.put(key, r.clone()); return r; });
     });
+  }));
+});
+
+/* Notifications sent by the server (functions/): show what it wrote, and open the app when one is tapped.
+   Every push shows a notification, as iPhone requires. */
+self.addEventListener('push', function (e) {
+  var d = {}; try { d = e.data.json(); } catch (x) { /* empty push */ }
+  var n = d.data || d.notification || {};
+  e.waitUntil(self.registration.showNotification(n.title || 'Accounting App', { body: n.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: n.tag || undefined, data: { url: n.url || './' } }));
+});
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  var url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (ws) {
+    var w = ws.filter(function (x) { return x.url.indexOf(self.registration.scope) === 0; })[0];
+    if (w) { w.focus(); return w.navigate ? w.navigate(url).catch(function () { /* stays where it is */ }) : null; }
+    return self.clients.openWindow(url);
   }));
 });

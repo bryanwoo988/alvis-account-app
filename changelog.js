@@ -1,7 +1,12 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.8.0';
-window.APP_DATE = '2026-12-21T15:14Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.8.1';
+window.APP_DATE = '2026-12-21T16:20Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.8.1', date: '2026-12-22', items: {
+    zh: ['把 app 加到手机主画面时，现在有正式的图标。', '登入或云端没设定好时，会用一句话说清楚是哪一步没做好。', '为手机通知做好准备（还没开启）。'],
+    en: ['The app now has a proper icon when you add it to the phone\'s Home Screen.', 'If sign-in or the cloud is not fully set up, the app now says in one line which set-up step is missing.', 'Groundwork for notifications on the phone (not turned on yet).'],
+    ms: ['Aplikasi kini mempunyai ikon yang betul apabila ditambah ke Skrin Utama telefon.', 'Jika log masuk atau awan belum siap ditetapkan, aplikasi kini menyatakan dalam satu baris langkah mana yang belum dibuat.', 'Persediaan untuk pemberitahuan pada telefon (belum dihidupkan).']
+  } },
   { v: '1.8.0', date: '2026-12-21', items: {
     zh: ['可以用 Google 登入了（设定最上面的「账户」）。登入后把账存到云端，换手机或电脑登入同一个账户就看得到。不登入也照样能用。', '邀请别人查看：给对方邀请码或邀请链接，对方用 Google 登入后可以看全部的账和修改记录，但不能新增、修改或删除。你看得到谁在看，也可以移除。', '登入之后，修改记录存在云端，会写上是谁改的，app 里没有人改得了也删不掉。', '有人用邀请码加入时，总览最上面会告诉你。'],
     en: ['You can now sign in with Google ("Account" at the top of Settings). Once signed in, the books are kept in the cloud and are there on any phone or computer you sign in on. The app still works without signing in.', 'Invite someone to view: give them the invitation code or link. After they sign in with Google they can see all the books and the history, and cannot add, edit or delete anything. You can see who is viewing and remove them.', 'When signed in, the change history is kept in the cloud with the name of who made each change, and nobody can change or remove it in the app.', 'When someone joins with your code, the top of Overview tells you.'],
