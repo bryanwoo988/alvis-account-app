@@ -30,3 +30,22 @@ Reading an LOA or agreement needs Claude, so it only works when the page is open
 
 Add a line to `changelog.js`, raise `APP_VERSION`, and set `V` in `sw.js` to `accounting-app-v` + that version.
 Every release needs a new version: phones keep one saved copy per version, and the new `V` is what makes the app say "New version available" (the same way Map Notes does it).
+
+## Sign-in and sharing (off until set up)
+
+The app works without an account: everything stays in the browser of the device. Google sign-in, sync, and inviting
+someone to view the accounts with a code are built in but stay off until a Firebase web config is put in `config.js`
+as `window.FIREBASE_CONFIG = { apiKey, authDomain, projectId, storageBucket, messagingSenderId, appId }`.
+
+Setting up the Firebase project (free Spark plan):
+
+1. Create a new Firebase project. Google Analytics is not needed.
+2. Add a Web app to it and copy the `firebaseConfig` values into `config.js`.
+3. Authentication → Sign-in method → turn on Google.
+4. Authentication → Settings → Authorised domains → add the site's domain (for GitHub Pages: `<user>.github.io`).
+5. Firestore Database → Create database → production mode → pick a region (for Malaysia: `asia-southeast1`).
+6. Firestore → Rules → paste the whole of `firestore.rules` → Publish.
+
+How it is laid out: one set of books per owner at `books/{ownerUid}`; only the owner writes; people who join with the
+code can read everything and change nothing; every add, edit and delete is written together with a line in `log`, and
+the rules refuse an edit or delete that comes without one. Lines in `log` cannot be changed or removed.

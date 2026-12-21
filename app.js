@@ -117,12 +117,30 @@
     throw e;
   }
   function noStore() { return Promise.reject({ code: 'unavailable' }).catch(fail); }
+  var RO = false;   /* true while looking at someone else's books: everything can be read, nothing can be changed */
+  function roStop() { toast(T('ro_toast'), true); return Promise.reject({ code: 'read-only' }); }
   function put(coll, obj) {
-    if (!store) return noStore();
+    if (!store) return noStore(); if (RO) return roStop();
     obj.updatedAt = Date.now(); if (!obj.createdAt) obj.createdAt = obj.updatedAt;
     return store.put(coll, JSON.parse(JSON.stringify(obj))).catch(fail);
   }
-  function del(coll, id) { if (!store) return noStore(); return store.del(coll, id).catch(fail); }
+  function del(coll, id) { if (!store) return noStore(); if (RO) return roStop(); return store.del(coll, id).catch(fail); }
+  /* several writes that belong together (an entry and its history line). The cloud store saves them as one;
+     the local store does them one after the other. */
+  function writeOps(ops) {
+    if (!store) return noStore(); if (RO) return roStop();
+    ops = JSON.parse(JSON.stringify(ops));
+    if (store.commit) return store.commit(ops).catch(fail);
+    var i = 0; function next() { if (i >= ops.length) return Promise.resolve(); var op = ops[i++]; return (op.t === 'put' ? store.put(op.c, op.o) : store.del(op.c, op.id)).then(next); }
+    return next().catch(fail);
+  }
+  function stamp(obj) { obj.updatedAt = Date.now(); if (!obj.createdAt) obj.createdAt = obj.updatedAt; return obj; }
+  function useStore(s) {   /* switch between this device's own books and books in the cloud */
+    if (store && store.stop) store.stop();
+    ALLC.forEach(function (c) { S[c] = []; }); S.settings = {}; boot.got = {}; boot.confirmed = {}; boot.error = ''; boot.mode = 'loading';
+    store = s; RO = !!s.ro; document.documentElement.classList.toggle('ro', RO);
+    store.start(onData, onSettings, onError); render();
+  }
   function runAll(jobs) { /* a few writes at a time, each document written once */
     var i = 0;
     function next() { if (i >= jobs.length) return Promise.resolve(); var j = jobs[i++]; return j().then(next); }
@@ -162,7 +180,7 @@
      Every entry added, edited or deleted leaves a line in S.log. Lines are only added; nothing in the app edits or removes them.
      The one exception is the first ten minutes of a new entry: it can be corrected or undone, and that does not count as an edit. */
   var UNDO_MS = 10 * 60 * 1000;
-  var LOG_SKIP = { id: 1, createdAt: 1, updatedAt: 1, demo: 1, loaNote: 1, dir: 1, type: 1 };
+  var LOG_SKIP = { id: 1, createdAt: 1, updatedAt: 1, demo: 1, loaNote: 1, dir: 1, type: 1, sat: 1, lastLog: 1, gone: 1 };
   var LOG_ORDER = ['name', 'client', 'kind', 'projectId', 'partyId', 'docId', 'ref', 'date', 'amount', 'retention', 'cat', 'dueDate', 'desc', 'note', 'phone', 'contract', 'startDate', 'cpcDate', 'retPct', 'retCapPct', 'halfAtCpc', 'dlpMonths', 'termDays', 'sharePct', 'triggerAmount', 'status'];
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function byId(coll, id) { return S[coll].filter(function (x) { return x.id === id; })[0] || null; }
@@ -188,25 +206,25 @@
     });
     return out;
   }
-  function logWrite(e) {
-    if (!store) return noStore();
-    e.id = K.newId('h'); e.at = Date.now(); e.by = '';
-    return store.put('log', clone(e)).catch(fail);
-  }
+  function logLine(e) { e.id = K.newId('h'); e.at = Date.now(); e.by = ''; return e; }
+  function logWrite(e) { return writeOps([{ t: 'put', c: 'log', o: logLine(e) }]); }
   /* save and remove are what the forms use: they write the entry and the history line that goes with it */
   function save(coll, obj) {
-    var prev = byId(coll, obj.id);
-    if (!prev) return put(coll, obj).then(function () { return logWrite({ act: 'add', coll: coll, rid: obj.id, kind: recKind(coll, obj), snap: obj, names: logNames(obj), demo: !!obj.demo }); });
+    var prev = byId(coll, obj.id), l;
+    if (!prev) { stamp(obj); l = logLine({ act: 'add', coll: coll, rid: obj.id, kind: recKind(coll, obj), snap: obj, names: logNames(obj), demo: !!obj.demo }); return writeOps([{ t: 'put', c: coll, o: obj, log: l.id }, { t: 'put', c: 'log', o: l }]); }
     if (fresh(prev)) {   // still inside the ten minutes: a correction, so the "added" line simply shows the corrected entry
-      return put(coll, obj).then(function () { var l = addLine(obj.id); if (l && store) return store.put('log', clone(Object.assign({}, l, { kind: recKind(coll, obj), snap: obj, names: logNames(obj) }))).catch(fail); });
+      stamp(obj); l = addLine(obj.id);
+      return writeOps([{ t: 'put', c: coll, o: obj }].concat(l ? [{ t: 'put', c: 'log', o: Object.assign({}, l, { kind: recKind(coll, obj), snap: obj, names: logNames(obj) }) }] : []));
     }
-    var ch = logDiff(prev, obj); if (!ch.length) return put(coll, obj);
-    return logWrite({ act: 'edit', coll: coll, rid: obj.id, kind: recKind(coll, obj), snap: Object.assign({}, obj), ch: ch, names: logNames(obj), demo: !!obj.demo }).then(function () { return put(coll, obj); });
+    var ch = logDiff(prev, obj); if (!ch.length) return Promise.resolve();   // nothing changed, so nothing is written
+    stamp(obj); l = logLine({ act: 'edit', coll: coll, rid: obj.id, kind: recKind(coll, obj), snap: obj, ch: ch, names: logNames(obj), demo: !!obj.demo });
+    return writeOps([{ t: 'put', c: 'log', o: l }, { t: 'put', c: coll, o: obj, log: l.id }]);
   }
   function remove(coll, id) {
     var prev = byId(coll, id); if (!prev) return del(coll, id);
-    if (fresh(prev)) { var l = addLine(id); return del(coll, id).then(function () { if (l && store) return store.del('log', l.id).catch(fail); }); }   // undone: as if it was never added
-    return logWrite({ act: 'del', coll: coll, rid: id, kind: recKind(coll, prev), snap: prev, names: logNames(prev), demo: !!prev.demo }).then(function () { return del(coll, id); });
+    if (fresh(prev)) { var a = addLine(id); return writeOps([{ t: 'del', c: coll, id: id }].concat(a ? [{ t: 'del', c: 'log', id: a.id }] : [])); }   // undone: as if it was never added
+    var l = logLine({ act: 'del', coll: coll, rid: id, kind: recKind(coll, prev), snap: prev, names: logNames(prev), demo: !!prev.demo });
+    return writeOps([{ t: 'put', c: 'log', o: l }, { t: 'del', c: coll, id: id, log: l.id }]);
   }
   function ftime(ms) { var d = new Date(ms), z = function (n) { return ('0' + n).slice(-2); }; return z(d.getDate()) + '/' + z(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
   function fieldVal(f, v, nm, coll) {
@@ -239,7 +257,7 @@
   function logRow(l) {
     var s = l.snap || {}, n = l.names || {}, imp = l.act === 'import';
     var amt = imp ? '' : (l.coll === 'docs' || l.coll === 'pays' ? K.fmtNum(s.amount) : (l.coll === 'projects' && K.num(s.contract) > 0 ? K.fmtNum(s.contract) : ''));
-    var sub = [ftime(l.at)]; if (imp) sub.push(T('lg_import_n', l.n || 0, l.replaced || 0)); else if (l.coll === 'docs' || l.coll === 'pays') sub.push(n.project || refName('projectId', s.projectId) || T('company_cost'));
+    var sub = [ftime(l.at)]; if (l.byName) sub.push(l.byName); if (imp) sub.push(T('lg_import_n', l.n || 0, l.replaced || 0)); else if (l.coll === 'docs' || l.coll === 'pays') sub.push(n.project || refName('projectId', s.projectId) || T('company_cost'));
     return '<div class="row lgrow"' + (imp ? '' : ' role="button" tabindex="0" data-act="log-open" data-id="' + esc(l.id) + '"') + '><span class="dot ' + LOG_CLS[l.act] + '">' + ic(LOG_IC[l.act]) + '</span><span class="main"><span class="t">' + esc(logWhat(l)) + '</span><span class="s">' + esc(sub.join(' · ')) + '</span>' +
       (l.ch && l.ch.length ? '<span class="lg-cs">' + chLines(l) + '</span>' : '') + '<span class="chips"><span class="chip ' + LOG_CLS[l.act] + '">' + h('lg_a_' + l.act) + '</span></span></span>' + (amt ? '<span class="amt"><b class="num">' + amt + '</b></span>' : '') + '</div>';
   }
@@ -251,13 +269,13 @@
       if (ui.proj !== 'all' && !(l.coll === 'projects' ? l.rid === ui.proj : (ui.proj === '__co' ? (l.coll === 'docs' || l.coll === 'pays') && !s.projectId : s.projectId === ui.proj))) return false;
       return !q || [logWhat(l), (l.names || {}).project, s.amount, s.note, s.desc].join(' ').toLowerCase().indexOf(q) >= 0;
     });
-    var x = '<div class="recnote">' + ic('lock') + '<span>' + h('lg_note') + (inClaude ? '' : ' ' + h('lg_note_local')) + '</span></div><div class="count-line">' + h('lg_n', list.length) + '</div>';
+    var x = '<div class="recnote">' + ic('lock') + '<span>' + h('lg_note') + (inClaude ? '' : ' ' + h(store && store.cloud ? 'lg_note_cloud' : 'lg_note_local')) + '</span></div><div class="count-line">' + h('lg_n', list.length) + '</div>';
     if (!list.length) return x + '<div class="card">' + emptyBox('clock', h(all.length ? 'none_match' : 'lg_none')) + '</div>';
     var rows = '', last = '';
     list.forEach(function (l) { var d = K.todayISO(new Date(l.at)); if (d !== last) { last = d; rows += '<div class="month"><span>' + esc(fdate(d)) + '</span></div>'; } rows += logRow(l); });
     return x + '<div class="card"><div class="rows">' + rows + '</div></div>';
   }
-  function histRow(l) { return '<div class="hist-r"><i class="hist-d ' + l.act + '"></i><div class="hist-m"><div class="hist-t"><b>' + h('lg_a_' + l.act) + '</b><span class="num">' + esc(ftime(l.at)) + '</span></div>' + chLines(l) + '</div></div>'; }
+  function histRow(l) { return '<div class="hist-r"><i class="hist-d ' + l.act + '"></i><div class="hist-m"><div class="hist-t"><b>' + h('lg_a_' + l.act) + (l.byName ? ' <i class="hist-by">' + esc(l.byName) + '</i>' : '') + '</b><span class="num">' + esc(ftime(l.at)) + '</span></div>' + chLines(l) + '</div></div>'; }
   function histBlock(coll, rid) {
     var ls = S.log.filter(function (l) { return l.rid === rid; }).sort(function (a, b) { return a.at - b.at; }), rec = byId(coll, rid), x = '';
     var born = rec ? rec.createdAt : (ls.map(function (l) { return l.snap && l.snap.createdAt; }).filter(Boolean)[0] || 0);   // a deleted entry still tells when it was added
@@ -344,6 +362,7 @@
     if (boot.mode === 'off') x += '<div class="banner warn"><span class="grow"><b>' + h('off_title') + '</b> ' + h('off_text') + '</span></div>';
     else if (boot.error) x += '<div class="banner warn"><span class="grow">' + h('conn_lost') + '</span></div>';
     else if (boot.slow && !allConfirmed()) x += '<div class="banner warn"><span class="grow">' + h('conn_old') + '</span></div>';
+    if (RO) { var rb = curBook(); x += '<div class="banner ro">' + ic('lock') + '<span class="grow"><b>' + h('ro_title') + '</b> ' + esc(T('ro_text', (rb && rb.name) || T('cl_books_unnamed'))) + '</span></div>'; }
     if (hasDemo()) x += '<div class="banner demo"><span class="grow"><b>' + h('demo_title') + '</b> ' + h('demo_text') + '</span><button class="btn small" data-act="clear-demo">' + h('demo_clear_yes') + '</button></div>';
     return x;
   }
@@ -381,7 +400,8 @@
   }
 
   function viewWelcome() {
-    var can = allConfirmed();
+    var can = allConfirmed(), strict = !!(store && store.strict);
+    if (RO) return '<div class="card">' + emptyBox('lock', h('ro_empty')) + '</div>';
     var stepN = 0, step = function (icon, key) { stepN += 1; return '<li><span class="ws-n">' + stepN + '</span><span>' + h(key) + '</span></li>'; };
     return '<div class="welcome">' + langSeg() +
       '<div class="wel-art" aria-hidden="true"><svg viewBox="0 0 280 170" fill="none">' +
@@ -397,8 +417,9 @@
       '<h2>' + h('wel_title') + '</h2><p>' + h('wel_text') + '</p>' +
       '<ol class="wel-steps">' + step('proj', 'ws1') + step('doc', 'ws2') + step('swap', 'ws3') + step('coins', 'ws4') + '</ol>' +
       '<button class="btn primary block lg" data-act="new-project">' + ic('plus') + h('wel_first') + '</button>' +
-      '<div class="two"><button class="btn block" data-act="load-demo"' + (can ? '' : ' disabled') + '>' + h('wel_demo') + '</button><button class="btn block" data-act="loa">' + ic('scan') + h('loa_btn') + '</button></div>' +
-      '<p class="fine">' + h('wel_demo_note') + '</p></div>';
+      (strict ? '' : '<div class="two"><button class="btn block" data-act="load-demo"' + (can ? '' : ' disabled') + '>' + h('wel_demo') + '</button><button class="btn block" data-act="loa">' + ic('scan') + h('loa_btn') + '</button></div>' +
+      '<p class="fine">' + h('wel_demo_note') + '</p>') +
+      (CLD && CLD.known() && !CLD.user() ? '<button class="link wel-in" data-act="account">' + h('cl_wel_sign_in') + '</button>' : '') + '</div>';
   }
   function profitRows(list) {
     return list.map(function (p) {
@@ -433,7 +454,7 @@
     if (!fl.length) f += emptyBox('check', h('follow_none'));
     else {
       f += '<div class="rows">' + fl.slice(0, 10).map(function (o) {
-        if (o.kind === 'rem' || o.kind === 'changes') return followRow(o);
+        if (o.kind === 'rem' || o.kind === 'changes' || o.kind === 'viewer') return followRow(o);
         var trig = o.kind === 'trigger';
         var cls = o.kind === 'claim' || trig ? 'in' : (o.kind === 'bill' ? 'out' : 'ret');
         var title = trig ? T('fo_trigger', o.who) : o.kind === 'claim' ? T('fo_claim', o.who || T('client'), o.ref || 'Claim') : (o.kind === 'bill' ? T('fo_bill', o.who || '', o.ref || '') : T(o.part === 'cpc' ? 'fo_ret_half' : 'fo_ret'));
@@ -563,6 +584,96 @@
       (CH.flow === 'net' ? '<div class="help">' + h('ch_net_help') + '</div>' : '') + '</div></div>';
   }
 
+  /* ---------- sign-in and books in the cloud (only when config.js holds a Firebase config) ---------- */
+  var CLD = window.AcctCloud && window.AcctCloud.on && !inClaude ? window.AcctCloud : null;
+  var cloudBusy = '', pendingJoin = '';
+  function roNote() { return '<div class="recnote">' + ic('lock') + '<span>' + h('ro_note') + '</span></div>'; }
+  function curBook() { return store && store.cloud ? CLD.books().filter(function (b) { return b.id === store.bookId; })[0] || null : null; }
+  function cloudFail(e) { var c = (e && e.code) || ''; toast(T(/permission/.test(c) ? 'cl_refused' : (/network|unavailable/.test(c) ? 'cl_offline' : 'err_save')), true, 6000); }
+  function localCount() { var d; try { d = JSON.parse(localStorage.getItem('acct.books.v1')) || {}; } catch (e) { d = {}; } return COLLS.reduce(function (n, c) { return n + (d[c] || []).filter(function (o) { return !o.demo; }).length; }, 0); }
+  function wantBook() {
+    var books = CLD.books(), pick = ''; try { pick = localStorage.getItem('acct.book') || ''; } catch (e) { /* private mode */ }
+    return (books.filter(function (b) { return b.id === pick; })[0] || books.filter(function (b) { return b.mine; })[0] || books[0] || {}).id || '';
+  }
+  function cloudChanged() {
+    var u = CLD.user();
+    if (!u) { if (store && store.cloud) useStore(localStore()); }
+    else if (CLD.booksKnown()) {
+      var want = wantBook();
+      if (want && !(store && store.cloud && store.bookId === want)) useStore(CLD.openStore(want, cloudFail));
+      else if (!want && store && store.cloud) useStore(localStore());
+      if (pendingJoin && !cloudBusy) { var code = pendingJoin; pendingJoin = ''; try { localStorage.removeItem('acct.join'); } catch (e) { /* private mode */ } joinBooks(code); }
+    }
+    if (sheetState && sheetState.type === 'account') accountSheet(); else if (sheetState && sheetState.type === 'settings') settingsSheet();
+    queueRender();
+  }
+  function cloudStart() {
+    if (!CLD) return;
+    try { var m = /[?&]join=([A-Za-z0-9]{6,12})/.exec(location.search); if (m) { localStorage.setItem('acct.join', m[1].toUpperCase()); localStorage.setItem('acct.joinAt', String(Date.now())); history.replaceState(null, '', location.pathname + location.hash); }
+      if (Date.now() - (Number(localStorage.getItem('acct.joinAt')) || 0) < 3600e3) pendingJoin = localStorage.getItem('acct.join') || ''; } catch (e) { /* private mode */ }
+    CLD.listen(cloudChanged);
+    CLD.init().then(function () { if (pendingJoin && !CLD.user()) accountSheet(); });
+  }
+  function busy(what, p) { cloudBusy = what; if (sheetState && sheetState.type === 'account') accountSheet(); return p.then(function (v) { cloudBusy = ''; cloudChanged(); return v; }, function (e) { cloudBusy = ''; cloudChanged(); throw e; }); }
+  function cloudSignIn() { busy('in', CLD.signIn()).then(function (ok) { if (ok) accountSheet(); }, function (e) { toast(e && e.code === 'auth/network-request-failed' ? T('cl_offline') : (e && e.message) || T('err_save'), true, 6000); }); }
+  function joinBooks(code) {
+    busy('join', CLD.join(code)).then(function (id) { try { localStorage.setItem('acct.book', id); } catch (e) { /* private mode */ } toast(T('cl_joined')); closeSheet(); cloudChanged(); go('overview'); },
+      function (e) { var c = e && e.code; if (sheetState && sheetState.type === 'account') err('f-code', T(c === 'own-code' ? 'cl_own_code' : 'cl_bad_code')); else toast(T(c === 'own-code' ? 'cl_own_code' : 'cl_bad_code'), true); });
+  }
+  /* my company's books go into my account; what this device already holds goes with them */
+  function startOwnBooks() {
+    var local; try { local = JSON.parse(localStorage.getItem('acct.books.v1')) || {}; } catch (e) { local = {}; }
+    var name = (local.settings && local.settings.company) || '';
+    busy('own', CLD.createOwn(name)).then(function (id) {
+      try { localStorage.setItem('acct.book', id); } catch (e) { /* private mode */ }
+      cloudChanged();
+      var recs = COLLS.reduce(function (n, c) { return n + (local[c] || []).filter(function (o) { return !o.demo; }).length; }, 0);
+      if (!recs && !(local.rems || []).length) return toast(T('cl_own_ready'));
+      COLLS.forEach(function (c) { local[c] = (local[c] || []).filter(function (o) { return !o.demo; }); });
+      local.log = (local.log || []).filter(function (l) { return !l.demo; });
+      return importBooks(Object.assign({ app: 'accounting-app' }, local), true).then(function () {
+        try { localStorage.setItem('acct.books.before-cloud', localStorage.getItem('acct.books.v1')); localStorage.removeItem('acct.books.v1'); } catch (e) { /* private mode */ }
+        toast(T('cl_moved', recs), false, 5000);
+      });
+    }, function (e) { cloudFail(e); });
+  }
+  function accountRow() {   /* the row at the top of Settings */
+    var u = CLD.user(), b = curBook();
+    if (!CLD.known()) return '<div class="set-r tap"><span class="dot ink">' + ic('users') + '</span><span class="set-t"><b>' + h('cl_account') + '</b><span class="d">' + h('cl_loading') + '</span></span></div>';
+    if (!u) return '<button type="button" class="set-r tap" data-act="account"><span class="dot acc">' + ic('users') + '</span><span class="set-t"><b>' + h('cl_sign_in') + '</b><span class="d">' + h('cl_sign_in_d') + '</span></span><span class="set-a">' + ic('chev') + '</span></button>';
+    return '<button type="button" class="set-r tap" data-act="account"><span class="dot acc">' + ic('users') + '</span><span class="set-t"><b>' + esc(u.name || u.email) + '</b><span class="d">' + esc(b ? (b.mine ? T('cl_role_owner') : T('cl_role_viewer', b.name || T('cl_books_unnamed'))) : T('cl_no_books')) + '</span></span><span class="set-a">' + ic('chev') + '</span></button>';
+  }
+  function accountSheet() {
+    var u = CLD.user(), x = '';
+    if (!u) {
+      x = '<p class="confirm-text">' + h('cl_intro') + '</p><div class="menu"><button type="button" class="btn primary block" data-act="cl-sign-in" style="justify-content:center"' + (cloudBusy || !CLD.known() ? ' disabled' : '') + '>' + h(cloudBusy === 'in' ? 'cl_signing' : 'cl_sign_in') + '</button></div>' +
+        (pendingJoin ? '<p class="set-n">' + h('cl_join_pending', pendingJoin) + '</p>' : '') + '<p class="set-n">' + h('cl_where') + '</p>';
+      return openSheet({ type: 'account', title: T('cl_account'), body: x });
+    }
+    var books = CLD.books(), own = books.filter(function (b) { return b.mine; })[0], cur = curBook(), n = localCount();
+    var hadNew = own && viewersNew().length;
+    if (own) { try { localStorage.setItem('acct.viewerseen', String(Date.now())); } catch (e) { /* private mode */ } }
+    x += '<div class="acct-me"><span class="dot acc">' + ic('users') + '</span><span><b>' + esc(u.name || '') + '</b><span class="d">' + esc(u.email || '') + '</span></span></div>';
+    if (books.length) x += '<section class="set-g"><h3 class="set-h">' + h('cl_books') + '</h3><div class="set-c">' + books.map(function (b) {
+      var on = cur && cur.id === b.id;
+      return '<button type="button" class="set-r tap" data-act="cl-open" data-id="' + esc(b.id) + '" aria-pressed="' + on + '"><span class="dot ' + (b.mine ? 'acc' : 'ink') + '">' + ic(b.mine ? 'proj' : 'lock') + '</span><span class="set-t"><b>' + esc(b.name || T('cl_books_unnamed')) + '</b><span class="d">' + h(b.mine ? 'cl_chip_owner' : 'cl_chip_viewer') + '</span></span>' + (on ? '<span class="vchip ok">' + ic('check') + h('cl_open_now') + '</span>' : '<span class="set-a">' + ic('chev') + '</span>') + '</button>';
+    }).join('') + '</div></section>';
+    if (!own) x += '<section class="set-g"><h3 class="set-h">' + h('cl_own_h') + '</h3><div class="menu"><button type="button" class="btn primary block" data-act="cl-own" style="justify-content:center"' + (cloudBusy ? ' disabled' : '') + '>' + h(cloudBusy === 'own' ? 'cl_working' : 'cl_own_btn') + '</button></div><p class="set-n">' + (n ? h('cl_own_note_n', n) : h('cl_own_note')) + '</p></section>';
+    if (own) {
+      var vs = own.viewers.map(function (v) { var i = own.memberInfo[v] || {}; return '<div class="set-r"><span class="set-l">' + esc(i.name || T('cl_someone')) + (i.email ? '<small>' + esc(i.email) + '</small>' : '') + '</span><span class="set-x"><button type="button" class="btn small" data-act="cl-remove" data-id="' + esc(v) + '">' + h('cl_remove') + '</button></span></div>'; }).join('');
+      x += '<section class="set-g"><h3 class="set-h">' + h('cl_invite_h') + '</h3><div class="set-c"><div class="set-r"><span class="set-l">' + h('cl_code') + '<small>' + h('cl_code_d') + '</small></span><span class="set-x"><b class="codebox num" id="cl-code">' + esc(own.joinCode) + '</b></span></div>' +
+        '<div class="set-r acts"><button type="button" class="btn small" data-act="cl-copy">' + h('cl_copy') + '</button><button type="button" class="btn small" data-act="cl-share">' + h('cl_share') + '</button><button type="button" class="btn small" data-act="cl-newcode"' + (cloudBusy ? ' disabled' : '') + '>' + h('cl_new_code') + '</button></div></div>' +
+        '<p class="set-n">' + h('cl_invite_note') + '</p>' +
+        '<h3 class="set-h">' + h('cl_viewers', own.viewers.length) + '</h3>' + (vs ? '<div class="set-c">' + vs + '</div>' : '<p class="set-n">' + h('cl_no_viewers') + '</p>') + '</section>';
+    }
+    x += '<section class="set-g"><h3 class="set-h">' + h('cl_join_h') + '</h3>' + fText('f-code', T('cl_join_label'), pendingJoin || '', { ph: 'ABC234', cls: 'codein' }) +
+      '<div class="menu"><button type="button" class="btn block" data-act="cl-join" style="justify-content:center"' + (cloudBusy ? ' disabled' : '') + '>' + h(cloudBusy === 'join' ? 'cl_working' : 'cl_join_btn') + '</button></div></section>';
+    x += '<div class="menu">' + (cur && !cur.mine ? '<button type="button" class="btn block" data-act="cl-leave" style="justify-content:center">' + h('cl_leave') + '</button>' : '') +
+      '<button type="button" class="btn block" data-act="cl-sign-out" style="justify-content:center">' + h('cl_sign_out') + '</button></div>';
+    openSheet({ type: 'account', title: T('cl_account'), body: x });
+    if (hadNew) render();   // the "can now view" line on the overview has been seen
+  }
+
   /* ---------- reminders and what shows under "To follow up" ---------- */
   var REPEATS = ['once', 'week', 'month', '3month', '6month', 'year'];
   var REP_STEP = { week: [0, 7], month: [1, 0], '3month': [3, 0], '6month': [6, 0], year: [12, 0] };
@@ -586,19 +697,28 @@
   function followList() {
     var list = C.follow.filter(function (o) { return notifyOn(o.kind); }).map(function (o) { return Object.assign({ rank: o.level === 'late' ? 0 : 1 }, o); });
     if (notifyOn('rem')) S.rems.forEach(function (r) { if (!K.parseISO(r.date)) return; var d = remDays(r); if (d >= -7) list.push({ kind: 'rem', rank: d >= 0 ? 0 : 1, level: d >= 0 ? 'late' : 'soon', days: d, amount: 0, rem: r }); });
-    var ch = notifyOn('changes') ? changesNew() : [];
+    var ch = notifyOn('changes') ? changesNew() : [], nv = notifyOn('viewer') ? viewersNew() : [];
     list.sort(function (a, b) { return (a.rank - b.rank) || (b.days - a.days) || (b.amount - a.amount); });
     if (ch.length) list.unshift({ kind: 'changes', n: ch.length });
+    if (nv.length) list.unshift({ kind: 'viewer', names: nv });
     return list;
   }
+  /* people who joined with the invitation code since the owner last opened the Account sheet */
+  function viewersNew() {
+    if (!CLD || RO || !store || !store.cloud) return [];
+    var own = CLD.books().filter(function (b) { return b.mine; })[0]; if (!own) return [];
+    var seen = 0; try { seen = +localStorage.getItem('acct.viewerseen') || 0; } catch (e) { /* private mode */ }
+    return own.viewers.map(function (v) { return own.memberInfo[v] || {}; }).filter(function (i) { return (+i.joined || 0) > seen; }).map(function (i) { return i.name || i.email || T('cl_someone'); });
+  }
   function followRow(o) {
+    if (o.kind === 'viewer') return '<div class="row" role="button" tabindex="0" data-act="account"><span class="dot acc">' + ic('users') + '</span><span class="main"><span class="t">' + h('fo_viewer', o.names.join(', ')) + '</span><span class="s">' + h('fo_viewer_sub') + '</span></span><span class="amt"><span class="btn small">' + h('b_view') + '</span></span></div>';
     if (o.kind === 'changes') return '<div class="row" role="button" tabindex="0" data-act="ledger-tab" data-tab="log"><span class="dot ret">' + ic('edit') + '</span><span class="main"><span class="t">' + h('fo_changes', o.n) + '</span><span class="s">' + h('fo_changes_sub') + '</span></span><span class="amt"><button class="btn small ret" data-act="ledger-tab" data-tab="log">' + h('b_view') + '</button></span></div>';
     var r = o.rem;
     return '<div ' + rowAttrs('edit-rem', r.id) + '><span class="dot acc">' + ic('bell') + '</span><span class="main"><span class="t">' + esc(r.title) + '</span><span class="s">' + esc(remSub(r)) + '</span><span class="chip ' + (o.level === 'late' ? 'out' : 'ret') + '">' + esc(lateText(o.days)) + '</span></span>' +
       '<span class="amt"><button class="btn small acc" data-act="rem-done" data-id="' + esc(r.id) + '">' + h('rem_done') + '</button></span></div>';
   }
   function viewReminders() {
-    var x = projHead() + projTabs('reminders') + '<p class="ptab-sub">' + h('rem_help') + '</p>';
+    var x = projHead('reminders') + projTabs('reminders') + '<p class="ptab-sub">' + h('rem_help') + '</p>';
     var add = '<button class="btn primary" data-act="new-rem">' + ic('plus') + h('rem_new') + '</button>';
     if (!S.rems.length) return x + '<div class="card">' + emptyBox('bell', h('rem_none'), add) + '</div>';
     var list = S.rems.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
@@ -640,7 +760,8 @@
   }
 
   /* Projects and Retention share one screen: the same heading, and two switches under it */
-  function projHead() {
+  function projHead(tab) {
+    if (tab === 'reminders') return head(T('nav_projects'), '', '<button class="btn primary" data-act="new-rem">' + h('rem_new_plus') + '</button>');
     return head(T('nav_projects'), '', '<button class="icon-btn" data-act="loa" aria-label="' + h('loa_btn') + '">' + ic('scan') + '</button><button class="btn primary" data-act="new-project">' + h('new_project_plus') + '</button>');
   }
   function projTabs(cur) {
@@ -879,6 +1000,11 @@
     $('sheet-body').innerHTML = rec ? '<div class="recnote' + (fr ? ' undo' : '') + '">' + ic(fr ? 'clock' : 'lock') + '<span>' + (fr ? h('undo_note', minsLeft(rec.o)) : h('log_note_edit')) + '</span></div>' + o.body + histBlock(rec.coll, rec.o.id) : o.body;
     $('sheet-foot').innerHTML = (o.onDelete ? '<button type="button" class="btn danger" data-act="sheet-delete">' + h(fr ? 'undo_btn' : 'delete') + '</button>' : '') + (o.onSubmit ? '<button type="submit" class="btn primary">' + esc(o.submitLabel || T('save')) + '</button>' : '');
     $('sheet-foot').hidden = !(o.onDelete || o.onSubmit);
+    if (RO && o.type && o.type !== 'settings' && o.type !== 'account') {
+      $('sheet-foot').innerHTML = ''; $('sheet-foot').hidden = true;
+      Array.prototype.forEach.call($('sheet-body').querySelectorAll('input,select,textarea'), function (e) { e.disabled = true; });
+      var rn = $('sheet-body').querySelector('.recnote'); if (rn) rn.outerHTML = roNote(); else $('sheet-body').insertAdjacentHTML('afterbegin', roNote());
+    }
     $('overlay').hidden = false;
     $('sheet-body').scrollTop = 0;
     if (o.onMount) o.onMount();
@@ -1205,7 +1331,7 @@
     var tap = function (act, icon, cls, title, sub, right) { return '<button type="button" class="set-r tap" data-act="' + act + '">' + tapIn(icon, cls, title, sub, right) + '</button>'; };
     openSheet({
       type: 'settings', title: T('settings'), submitLabel: T('done'),
-      body: grp('set_g_company',
+      body: (CLD ? grp('cl_account', accountRow()) : '') + grp('set_g_company',
           inp('f-company', T('set_company_s'), st.company || '', { ph: T('app_name') }) +
           inp('f-currency', T('set_currency'), st.currency || 'RM', { cls: 'num' }) +
           inp('f-trigger', T('set_trigger_s') + ' (' + cur() + ')', K.num(st.triggerAmount) > 0 ? K.fmtNum(st.triggerAmount) : '', { mode: 'decimal', ph: '0.00', cls: 'num' }),
@@ -1216,7 +1342,7 @@
           row(T('theme_light_pick'), T('th_' + th.l), '<span class="throw">' + THEMES.L.map(function (k) { return sw('L', k); }).join('') + '</span>') +
           row(T('theme_dark_pick'), T('th_' + th.d), '<span class="throw">' + THEMES.D.map(function (k) { return sw('D', k); }).join('') + '</span>'),
           note('theme_hint')) +
-        grp('set_g_notify', NOTIFY.map(function (k) { return row(T('nt_' + k), '', '<button type="button" class="swt" role="switch" aria-checked="' + notifyOn(k) + '" aria-label="' + h('nt_' + k) + '" data-act="notif" data-k="' + k + '"><i></i></button>'); }).join(''), note('set_notify_note')) +
+        grp('set_g_notify', NOTIFY.concat(CLD && store && store.cloud && !RO ? ['viewer'] : []).map(function (k) { return row(T('nt_' + k), '', '<button type="button" class="swt" role="switch" aria-checked="' + notifyOn(k) + '" aria-label="' + h('nt_' + k) + '" data-act="notif" data-k="' + k + '"><i></i></button>'); }).join(''), note('set_notify_note')) +
         grp('set_g_data',
           tap('export-xlsx', 'sheet', 'in', 'set_export_xlsx', 'set_export_xlsx_d') +
           tap('export-cash', 'swap', 'acc', 'set_export_cash', 'set_export_cash_d') +
@@ -1429,28 +1555,39 @@
   }
   function restoreFile(file) {
     var read = file.text ? file.text() : new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { res(String(fr.result)); }; fr.onerror = rej; fr.readAsText(file); });
-    read.then(function (txt) {
-      var o = JSON.parse(txt);
+    read.then(function (txt) { importBooks(JSON.parse(txt), false); }).catch(function () { toast(T('restore_bad'), true); });
+  }
+  /* quiet: no question first (used when this device's books move into the account) */
+  function importBooks(o, quiet) {
+      COLLS.forEach(function (c) { if (o && !Array.isArray(o[c])) o[c] = quiet ? [] : o[c]; });
       if (!o || o.app !== 'accounting-app' || !COLLS.every(function (c) { return Array.isArray(o[c]); })) throw new Error('bad');
       var jobs = [], extra = [], replaced = 0, okId = function (r) { return r && typeof r === 'object' && typeof r.id === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(r.id); };
       COLLS.forEach(function (c) { o[c].forEach(function (r) {
         if (!okId(r)) return;
+        if (store && store.gone && store.gone(c, r.id)) return;
         var prev = byId(c, r.id), ch = prev ? logDiff(prev, r) : [];
+        if (store && store.strict) {
+          if (prev && !ch.length) return;
+          if (prev) replaced++;
+          return jobs.push(function () { var l = logLine({ act: prev ? 'edit' : 'add', via: 'import', coll: c, rid: r.id, kind: recKind(c, r), snap: r, ch: ch, names: logNames(r) }); stamp(r); return writeOps([{ t: 'put', c: 'log', o: l }, { t: 'put', c: c, o: r, log: l.id }]); });
+        }
         if (ch.length) { replaced++; extra.push(function () { return logWrite({ act: 'edit', via: 'import', coll: c, rid: r.id, kind: recKind(c, r), snap: r, ch: ch, names: logNames(r), demo: !!r.demo }); }); }
         jobs.push(function () { return put(c, r); });
       }); });
       (Array.isArray(o.rems) ? o.rems : []).forEach(function (r) { if (okId(r) && typeof r.title === 'string' && K.parseISO(r.date)) extra.push(function () { return put('rems', r); }); });
       var have = {}; S.log.forEach(function (l) { have[l.id] = 1; });
-      (Array.isArray(o.log) ? o.log : []).forEach(function (l) { if (okId(l) && !have[l.id] && typeof l.at === 'number' && typeof l.act === 'string') extra.push(function () { return store.put('log', clone(l)).catch(fail); }); });
+      (Array.isArray(o.log) ? o.log : []).forEach(function (l) { if (okId(l) && !have[l.id] && typeof l.at === 'number' && typeof l.act === 'string') extra.push(function () { return writeOps([{ t: 'put', c: 'log', o: Object.assign({}, l, store && store.strict ? { via: 'import' } : {}) }]); }); });
       // the company's own details travel with the books; looks and language stay as this device has them
       var bs = o.settings && typeof o.settings === 'object' ? o.settings : {}, patch = {};
       if (typeof bs.company === 'string' && bs.company.trim()) patch.company = bs.company.trim().slice(0, 80);
       if (typeof bs.currency === 'string' && /^[A-Za-z$€£¥. ]{1,6}$/.test(bs.currency.trim())) patch.currency = bs.currency.trim();
       if (K.num(bs.triggerAmount) > 0) patch.triggerAmount = K.num(bs.triggerAmount);
-      confirmSheet(T('restore_title'), T('restore_text', jobs.length), T('restore_yes'), function () {
+      var run = function () {
         return runAll(extra).then(function () { return runAll(jobs); }).then(function () { return logWrite({ act: 'import', coll: '', rid: '', kind: 'import', n: jobs.length, replaced: replaced }); }).then(function () { if (Object.keys(patch).length && store) return store.setSettings(JSON.parse(JSON.stringify(Object.assign({}, S.settings, patch)))); });
-      }, T('restored', jobs.length));
-    }).catch(function () { toast(T('restore_bad'), true); });
+      };
+      if (quiet) return run();
+      confirmSheet(T('restore_title'), T('restore_text', jobs.length), T('restore_yes'), run, T('restored', jobs.length));
+      return Promise.resolve();
   }
   function chooseLang(l) {
     setLang(l, true);
@@ -1601,7 +1738,7 @@
 
   /* ---------- demo, export, calendar ---------- */
   function loadDemo() {
-    if (!allConfirmed() || hasData()) return;
+    if (!allConfirmed() || hasData() || RO || (store && store.strict)) return;
     var d = K.demoData(K.todayISO(), lang), jobs = [];
     COLLS.forEach(function (c) { d[c].forEach(function (o) { jobs.push(function () { return put(c, o); }); }); });
     toast(T('demo_loading'));
@@ -1652,12 +1789,27 @@
     lang: function (el) { chooseLang(el.dataset.lang); },
     'sheet-close': closeSheet,
     'log-f': function (el) { ui.logf = el.dataset.v; render(); },
+    account: function () { if (CLD) accountSheet(); },
+    'cl-sign-in': cloudSignIn,
+    'cl-sign-out': function () { confirmSheet(T('cl_sign_out'), T('cl_sign_out_text'), T('cl_sign_out'), function () { return CLD.signOut(); }, T('cl_signed_out')); },
+    'cl-own': startOwnBooks,
+    'cl-open': function (el) { try { localStorage.setItem('acct.book', el.dataset.id); } catch (e) { /* private mode */ } closeSheet(); cloudChanged(); go('overview'); },
+    'cl-join': function () { var c = val('f-code').toUpperCase(); if (!CLD.okCode(c)) return err('f-code', T('cl_bad_code')); err('f-code', ''); joinBooks(c); },
+    'cl-copy': function () { var b = CLD.books().filter(function (x) { return x.mine; })[0]; if (b) copyText(b.joinCode); },
+    'cl-share': function () {
+      var b = CLD.books().filter(function (x) { return x.mine; })[0]; if (!b) return;
+      var url = shareUrl().split('#')[0].split('?')[0] + '?join=' + b.joinCode, text = T('cl_share_text', b.name || appName(), b.joinCode);
+      if (navigator.share) navigator.share({ text: text, url: url }).catch(function () { /* closed */ }); else copyText(text + ' ' + url);
+    },
+    'cl-newcode': function () { confirmSheet(T('cl_new_code'), T('cl_new_code_text'), T('cl_new_code'), function () { return CLD.newCode().then(function () { setTimeout(accountSheet, 50); }); }, T('cl_new_code_done')); },
+    'cl-remove': function (el) { var id = el.dataset.id; confirmSheet(T('cl_remove'), T('cl_remove_text'), T('cl_remove'), function () { return CLD.drop(CLD.user().uid, id).then(function () { setTimeout(accountSheet, 50); }); }, T('cl_removed')); },
+    'cl-leave': function () { var b = curBook(); if (!b || b.mine) return; confirmSheet(T('cl_leave'), T('cl_leave_text'), T('cl_leave'), function () { return CLD.drop(b.id, CLD.user().uid); }, T('cl_left')); },
     'new-rem': function () { var r = route(); remForm(r.name === 'project' ? { projectId: r.id } : {}); },
     'edit-rem': function (el) { remForm({ id: el.dataset.id }); },
     'rem-done': function (el) { remDone(el.dataset.id); },
     'rem-cal': function (el) { remCalendar(el.dataset.id); },
     notif: function (el) {
-      var k = el.dataset.k; if (NOTIFY.indexOf(k) < 0) return;
+      var k = el.dataset.k; if (NOTIFY.indexOf(k) < 0 && k !== 'viewer') return;
       var n = Object.assign({}, (S.settings && S.settings.notify) || {}); n[k] = !notifyOn(k);
       el.setAttribute('aria-checked', String(n[k])); S.settings = Object.assign({}, S.settings, { notify: n }); saveSetting({ notify: n }); queueRender();
     },
@@ -1712,8 +1864,11 @@
     if (ev.target.id === 'overlay') return closeSheet();
     if (!el || el.disabled) return;
     if (el.dataset.go) return go(el.dataset.go);
-    var fn = ACT[el.dataset.act]; if (fn) { ev.preventDefault(); fn(el); }
+    var fn = ACT[el.dataset.act];
+    if (fn && RO && RO_STOP.indexOf(el.dataset.act) >= 0) { ev.preventDefault(); return toast(T('ro_toast'), true); }
+    if (fn) { ev.preventDefault(); fn(el); }
   });
+  var RO_STOP = ['add', 'receive', 'pay', 'new-claim', 'new-bill', 'new-project', 'new-rem', 'receive-ret', 'rem-done', 'load-demo', 'clear-demo', 'loa', 'notif', 'undo-new', 'sheet-delete'];
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape' && !$('overlay').hidden) return closeSheet();
     if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.getAttribute && ev.target.getAttribute('role') === 'button' && ev.target.dataset.act && ACT[ev.target.dataset.act]) { ev.preventDefault(); ACT[ev.target.dataset.act](ev.target); }
@@ -1789,11 +1944,11 @@
       cl.use('sample').then(function (s) { sampleFn = s || null; }, function () { sampleFn = null; });
     } else {
       store = localStore(); store.start(onData, onSettings, onError);
-      startUpdates();
+      startUpdates(); cloudStart();
     }
   }
   var hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) { try { hot.snapshot(snapshot); } catch (e) { /* ignore */ } }
   if (hot && hot.ready) hot.ready(function (d) { start(d || {}); }); else start((hot && hot.data) || {});
-  window.__acct = { state: function () { return S; }, computed: function () { return C; }, lang: function () { return lang; } };
+  window.__acct = { state: function () { return S; }, computed: function () { return C; }, lang: function () { return lang; }, cloud: function () { return !!(store && store.cloud); } };
 })();
