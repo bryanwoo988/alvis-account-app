@@ -278,8 +278,8 @@ ul.sum { margin: 0; padding-left: 20px; display: flex; flex-direction: column; g
 /* ---------- where the money went ---------- */
 .donut { position: relative; width: 168px; height: 168px; margin: 0 auto 14px; }
 .donut svg { display: block; width: 168px; height: 168px; }
-.donut-c { position: absolute; left: 0; top: 61px; width: 168px; text-align: center; line-height: 1.25; }
-.donut-c span { display: block; font-size: 11.5px; color: var(--ink-2); font-weight: 600; }
+.donut-c { position: absolute; left: 34px; top: 61px; width: 100px; text-align: center; line-height: 1.25; }
+.donut-c span { display: block; font-size: 11px; color: var(--ink-2); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .donut-c b { display: block; font-size: 19px; font-weight: 800; letter-spacing: -.02em; }
 .lg { display: block; }
 .lg-row { display: flex; align-items: center; gap: 4px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13.5px; }

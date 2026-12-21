@@ -434,7 +434,7 @@
     fo_trigger: ['要收账了：{0}', 'Time to collect: {0}', 'Masa untuk mengutip: {0}'],
     fo_trigger_sub: ['客户欠的已经到你设的 {0}', 'the amount owed has reached your figure of {0}', 'hutang telah mencapai angka anda {0}'],
     spend_title: ['钱花在哪里', 'Where the money went', 'Ke mana wang dibelanjakan'],
-    spend_total: ['一共花了', 'Total spent', 'Jumlah dibelanjakan'],
+    spend_total: ['一共花了', 'Total spent', 'Jumlah belanja'],
     set_backup: ['备份', 'Backup', 'Sandaran'],
     set_backup_save: ['下载备份档', 'Download backup', 'Muat turun sandaran'],
     set_backup_load: ['放回备份档', 'Restore backup', 'Pulihkan sandaran'],
