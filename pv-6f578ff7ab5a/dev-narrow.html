@@ -178,7 +178,7 @@
     out.innerHTML = head + '\n' + bad.slice(0, 40).map(function (x) { return esc(x.n + '  screen ' + x.m.vw + ' page ' + x.m.sw + '  ' + x.m.list.slice(0, 3).join(' | ')); }).join('\n') + (miss.length ? '\nnot found: ' + esc(miss.map(function (x) { return x.n; }).join(', ')) : '') + '\nchecked: ' + esc(res.filter(function (x) { return x.m; }).map(function (x) { return x.n; }).join(', '));
     if (halted && !q.get('quiet')) f.removeAttribute('aria-hidden');
     if (halted && scrollTo) { var sb = D().querySelector('#overlay:not([hidden]) .sheet-body'); if (sb) sb.scrollTop = scrollTo; else f.contentWindow.scrollTo(0, scrollTo); }
-    if (bare) out.textContent = (halted ? 'STOPPED ' : 'NOT REACHED ') + stop + (scrollTo ? ' @' + scrollTo : '') + '  app ' + (res[0] && res[0].m ? res[0].m.ver : '?');
+    if (bare) out.textContent = (halted ? 'STOPPED ' : 'NOT REACHED ') + stop + (scrollTo ? ' @' + scrollTo : '') + '  app ' + (res[0] && res[0].m ? res[0].m.ver : '?') + (halted ? '' : '  WIDTHS checked ' + (res.length - miss.length) + ' too wide ' + bad.length + (bad.length ? ': ' + bad.slice(0, 8).map(function (x) { return x.n; }).join(', ') : ''));
   }
   run();
 })();
