@@ -154,11 +154,51 @@
     return next().catch(fail);
   }
   function stamp(obj) { obj.updatedAt = Date.now(); if (!obj.createdAt) obj.createdAt = obj.updatedAt; return obj; }
+  /* Opening a company in the cloud has an end. Seen on an iPhone: after changing company nothing came back at all, not
+     even what the phone itself keeps, and every company stayed on "opening" until the app was closed and opened again.
+     So after a few seconds the app asks the cloud library for something it can answer without the internet. No answer
+     -> the app loads itself afresh once (what closing and opening does) and opens the company that was picked.
+     An answer (so it is the connection that is slow), or a fresh load tried a moment ago -> it says so and offers
+     "Try again" and the list of companies, and goes on waiting. What was seen is kept (acct.hang) and shown small
+     under the version history. */
+  var openTimer = null, OPEN_WAIT = 5000, lastErr = '', hang = null;
+  function ssGet(k) { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function ssSet(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* private mode */ } }
+  function dbProbe(done) {   /* does the browser's own database still answer? ok / late / err / none */
+    var over = false, t = setTimeout(function () { end('late'); }, 1500);
+    function end(x) { if (over) return; over = true; clearTimeout(t); done(x); }
+    try { var r = window.indexedDB.open('acct-probe', 1); r.onsuccess = function () { try { r.result.close(); } catch (e) { /* closed */ } end('ok'); }; r.onerror = function () { end('err'); }; r.onblocked = function () { end('err'); }; }
+    catch (e) { end('none'); }
+  }
+  function hangText(g) { return g ? [new Date(g.at).toISOString().slice(0, 16).replace('T', ' ') + 'Z', 'v' + g.v, g.got + '/' + COLLS.length, g.ro ? 'view' : 'own', 'db ' + g.db, 'lib ' + g.lib, g.why].concat(g.err ? [g.err] : []).join(' · ') : ''; }
+  function stuck(s, why) {
+    if (store !== s || boot.mode !== 'loading') return;
+    var db = '', lib = null;
+    function both() {
+      if (!db || !lib || store !== s || boot.mode !== 'loading') return;
+      var got = COLLS.filter(function (c) { return boot.got[c]; }).length;
+      hang = { at: Date.now(), v: window.APP_VERSION || '', got: got, ro: RO ? 1 : 0, db: db, lib: lib.how, why: why, err: String(lastErr || '').slice(0, 140) };
+      lsSet('acct.hang', JSON.stringify(hang));
+      if (!lib.ok && Date.now() - (+ssGet('acct.rl') || 0) > 120000) { ssSet('acct.rl', String(Date.now())); reloadPage(); return; }
+      boot.slow = true; queueRender();
+    }
+    dbProbe(function (x) { db = x; both(); });
+    (why === 'start' || !CLD || !CLD.alive ? Promise.resolve({ ok: why !== 'start', how: why === 'start' ? 'throw' : 'n/a' }) : CLD.alive(s.bookId)).then(function (x) { lib = x || { ok: true, how: '?' }; both(); }, function () { lib = { ok: false, how: 'err' }; both(); });
+  }
+  function reloadPage() { if (typeof window.__acctReload === 'function') window.__acctReload(); else location.reload(); }   /* the tests count it */
   function useStore(s) {   /* switch between this device's own books and books in the cloud */
-    if (store && store.stop) store.stop();
-    ALLC.forEach(function (c) { S[c] = []; }); S.settings = {}; boot.got = {}; boot.confirmed = {}; boot.error = ''; boot.mode = 'loading';
+    clearTimeout(openTimer);
+    if (store && store.stop) { try { store.stop(); } catch (e) { lastErr = 'stop: ' + ((e && e.message) || e); } }
+    ALLC.forEach(function (c) { S[c] = []; }); S.settings = {}; boot.got = {}; boot.confirmed = {}; boot.error = ''; boot.mode = 'loading'; boot.slow = false; hang = null;
     store = s; RO = !!s.ro; document.documentElement.classList.toggle('ro', RO);
-    store.start(onData, onSettings, onError); render();
+    if (s.cloud) openTimer = setTimeout(function () { stuck(s, 'wait'); }, OPEN_WAIT);
+    try { store.start(onData, onSettings, onError); }
+    catch (e) { if (!s.cloud) throw e; lastErr = 'start: ' + ((e && e.message) || e); clearTimeout(openTimer); openTimer = setTimeout(function () { stuck(s, 'start'); }, 300); }
+    render();
+  }
+  function slowOpen() {   /* a company in the cloud that has not opened in time */
+    return '<div class="loading"><div class="spin"></div>' + h('open_slow') + '<div class="load-b"><button type="button" class="btn primary" data-act="reload">' + h('try_again') + '</button>' +
+      (CLD && CLD.user() ? '<button type="button" class="btn" data-act="account">' + h('open_others') + '</button>' : '') + '</div>' + (hang ? '<div class="load-c">' + esc(hangText(hang)) + '</div>' : '') + '</div>';
   }
   function runAll(jobs) { /* a few writes at a time, each document written once */
     var i = 0;
@@ -401,7 +441,7 @@
     });
     var main = $('main');
     if (boot.mode === 'loading' || cloudWait) {
-      main.innerHTML = '<div class="loading"><div class="spin"></div>' + h(boot.slow ? 'load_slow' : 'loading') + '</div>';
+      main.innerHTML = boot.slow && store && store.cloud && !cloudWait ? slowOpen() : '<div class="loading"><div class="spin"></div>' + h(boot.slow ? 'load_slow' : 'loading') + '</div>';
       $('fab').hidden = true; return;
     }
     $('fab').hidden = boot.mode !== 'ok';
@@ -913,6 +953,8 @@
     avBad[t.getAttribute('src')] = 1; if (t.parentNode) t.parentNode.removeChild(t);
   }, true);
   window.addEventListener('online', function () { avBad = {}; navAvatar(true); });
+  window.addEventListener('error', function (e) { if (e && e.message) lastErr = String(e.message); });
+  window.addEventListener('unhandledrejection', function (e) { var r = e && e.reason; if (r) lastErr = String((r && (r.code || r.message)) || r); });
   /* the Settings place in the menu: the gear when signed out, the person's picture when signed in */
   function navAvatar(again) {
     var ni = document.querySelector('.nav-btn[data-act="settings"] .ni'); if (!ni) return;
@@ -2136,8 +2178,9 @@
     openSheet({ title: T('version_history'), body: list.length ? '<div class="stack" style="gap:12px">' + list.map(function (c) {
       var items = (c.items && (c.items[lang] || c.items.zh)) || [];
       return '<div class="ver"><div class="ver-h"><b>v' + esc(c.v) + '</b><span>' + esc(verWhen(c)) + '</span></div><ul class="sum">' + items.map(function (o) { return '<li>' + esc(o) + '</li>'; }).join('') + '</ul></div>';
-    }).join('') + '</div>' : '<div class="empty">' + h('stmt_none') + '</div>' });
+    }).join('') + '</div>' + hangLine() : '<div class="empty">' + h('stmt_none') + '</div>' });
   }
+  function hangLine() { var g = null; try { g = JSON.parse(lsGet('acct.hang') || 'null'); } catch (e) { g = null; } return g && g.at ? '<div class="load-c">' + esc(hangText(g)) + '</div>' : ''; }
   function loadScript(src) {
     loadScript.done = loadScript.done || {};
     return loadScript.done[src] || (loadScript.done[src] = new Promise(function (res, rej) {
@@ -2468,6 +2511,7 @@
     add: addMenu,
     lang: function (el) { chooseLang(el.dataset.lang); },
     'sheet-close': closeSheet,
+    reload: reloadPage,
     'log-f': function (el) { ui.logf = el.dataset.v; render(); },
     account: function () { if (!CLD) return; if (!CLD.user() && CLD.known() && !CLD.error()) showWelcome(); else accountSheet(); },
     'w-google': welcomeGoogle, 'w-guest': welcomeGuest,
@@ -2661,6 +2705,7 @@
       cl.use('downloads').then(function (d) { downloads = d || null; }, function () { downloads = null; });
       cl.use('sample').then(function (s) { sampleFn = s || null; }, function () { sampleFn = null; });
     } else {
+      if (Date.now() - (+ssGet('acct.rl') || 0) < 20000) setTimeout(function () { toast(T('open_reloaded'), false, 5000); }, 900);
       if (CLD && lsGet('acct.signedin')) { cloudWait = true; setTimeout(function () { if (cloudWait) { cloudWait = false; queueRender(); } }, 7000); }   /* never waits for ever */
       store = localStore(); store.start(onData, onSettings, onError);
       startUpdates(); cloudStart();

@@ -524,6 +524,8 @@ html:not(.dark) .upd button { background: #fff; color: var(--ink); }
 
 html.dark .toast.bad { color: #1a0605; }
 .loading { padding: 60px 16px; text-align: center; color: var(--ink-2); }
+.load-b { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 18px; }
+.load-c { margin-top: 18px; font-size: 11px; line-height: 1.4; color: var(--ink-3, var(--ink-2)); opacity: .7; text-align: center; overflow-wrap: anywhere; }
 .spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); margin: 0 auto 12px; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }

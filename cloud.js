@@ -456,6 +456,18 @@
     return st;
   }
 
+  /* Does the cloud library still answer on this phone? Asked when a company does not open: a question it answers from
+     what the phone keeps, so no internet is needed. ok: it answered (found, or 'not kept here'); not ok: no answer in
+     time, or an answer that is not one of those two. */
+  function alive(bookId) {
+    return new Promise(function (res) {
+      var over = false, t = setTimeout(function () { end(false, 'late'); }, 1500);
+      function end(ok, how) { if (over) return; over = true; clearTimeout(t); res({ ok: ok, how: how }); }
+      try { bookRef(bookId).get({ source: 'cache' }).then(function () { end(true, 'hit'); }, function (e) { var c = String((e && e.code) || 'err'); end(c === 'unavailable', c === 'unavailable' ? 'miss' : c); }); }
+      catch (e) { end(false, 'throw'); }
+    });
+  }
+
   /* A look into another of my companies without opening it: what the Overview's "to follow up" needs, read once.
      Kept for three minutes, so opening the list of companies again does not read it all again. */
   var peeked = {};
@@ -524,7 +536,7 @@
     user: function () { return CL.user ? Object.assign({ uid: CL.user.uid, photo: CL.user.photoURL || '' }, me()) : null; },
     books: function () { return CL.books.slice(); },
     multi: function () { return CL.multi === true; },
-    createBook: createBook, peek: peek,
+    createBook: createBook, peek: peek, alive: alive,
     push: push,
     signIn: signIn, signOut: signOut, createOwn: createOwn, dropBook: dropBook, groupCode: groupCode, dropGroup: dropGroup, join: join, drop: drop, setCosts: setCosts, openStore: openStore, okCode: okCode,
     /* local testing against the emulator only: sign in as a made-up Google person */

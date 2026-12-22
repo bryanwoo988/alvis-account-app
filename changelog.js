@@ -1,8 +1,13 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history.
    at = the moment the version was published (UTC); the app shows it on the phone's own clock. 1.0.0 and 1.1.0 came before this record and have a date only. */
-window.APP_VERSION = '1.11.5';
-window.APP_DATE = '2026-12-22T12:47Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.11.6';
+window.APP_DATE = '2026-12-22T13:28Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.11.6', date: '2026-12-22', at: '2026-12-22T13:28Z', items: {
+    zh: ['修好：换公司时有时候会一直转、打不开。现在等几秒没有回应，app 会自己重新载入一次，打开你选的那间；还是打不开，就显示「再试一次」和「其他公司」。'],
+    en: ['Fixed: changing company could keep spinning and never open. Now, when nothing comes back after a few seconds, the app loads itself again once and opens the company you picked; if it still does not open, it shows "Try again" and "Other companies".'],
+    ms: ['Dibaiki: menukar syarikat kadang-kadang berpusing tanpa henti dan tidak terbuka. Kini, jika tiada jawapan selepas beberapa saat, app memuat semula sendiri sekali dan membuka syarikat yang anda pilih; jika masih tidak terbuka, ia menunjukkan "Cuba lagi" dan "Syarikat lain".']
+  } },
   { v: '1.11.5', date: '2026-12-22', at: '2026-12-22T12:47Z', items: {
     zh: ['第一间公司也可以收起了。只要清单上还留着一间你的公司，哪一间都可以收；收起之后自动打开剩下的那间。', '空的公司可以删除（在「账号」最下面）。里面有任何账、Project 或记录的公司不能删，只能收起。删除前云端会再查一次。', '还没取名的公司，最上面和公司清单现在写的一样。'],
     en: ['The first company can be put away too. Any company can, as long as one of yours stays on the list; the one that stays opens by itself.', 'An empty company can be deleted (at the bottom of Account). A company with any entry, project or record cannot be deleted, only put away. The cloud checks once more before deleting.', 'A company with no name yet is now called the same at the top and in the list of companies.'],
