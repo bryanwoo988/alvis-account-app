@@ -1,8 +1,13 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history.
    at = the moment the version was published (UTC); the app shows it on the phone's own clock. 1.0.0 and 1.1.0 came before this record and have a date only. */
-window.APP_VERSION = '1.11.6';
-window.APP_DATE = '2026-12-22T13:28Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.12.0';
+window.APP_DATE = '2026-12-22T14:40Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.12.0', date: '2026-12-22', at: '2026-12-22T14:40Z', items: {
+    zh: ['成本分类可以自己管：在「设定」的「成本分类」加新的、改名字、排顺序。用过的分类不能删，只能关掉，旧账不会乱。', 'Group、Retention、VO、Claim 这些字旁边多了一个小小的 i，按一下就看到简短的说明。', '打金额时自动加逗号，例如 100,000。', '设定里的通知开关收进「通知哪些事」一行，点进去才是全部开关。', '存不到会讲明：手机没有确认存到，app 就说「这一笔没有存到」，自己重新载入一次，你打的资料会留着，再按一次保存就好。'],
+    en: ['Cost categories are yours to manage: in Settings, under Cost categories, add new ones, rename them and put them in order. A category that has been used cannot be deleted, only switched off, so old entries stay right.', 'A small "i" beside words such as Group, Retention, VO and Claim: tap it for a short explanation.', 'Amounts get their commas while you type, for example 100,000.', 'The notification switches in Settings are folded into one row, "What to be told about"; tap it to see them all.', 'A save that does not go through now says so: if the phone does not confirm it, the app says "This was not saved", loads itself again once and keeps what you typed, so you only tap Save again.'],
+    ms: ['Kategori kos kini boleh diurus sendiri: dalam Tetapan, di bawah Kategori kos, tambah yang baharu, tukar nama dan susun semula. Kategori yang sudah digunakan tidak boleh dipadam, hanya dimatikan, jadi rekod lama kekal betul.', 'Huruf "i" kecil di sebelah perkataan seperti Kumpulan, Retention, VO dan Claim: ketik untuk penjelasan ringkas.', 'Jumlah wang diberi koma semasa anda menaip, contohnya 100,000.', 'Suis pemberitahuan dalam Tetapan dilipat ke dalam satu baris, "Apa yang dimaklumkan"; ketik untuk melihat semuanya.', 'Simpanan yang tidak berjaya kini dimaklumkan: jika telefon tidak mengesahkannya, app menyatakan "Ini tidak disimpan", memuat semula sendiri sekali dan mengekalkan apa yang anda taip, jadi anda hanya tekan Simpan sekali lagi.']
+  } },
   { v: '1.11.6', date: '2026-12-22', at: '2026-12-22T13:28Z', items: {
     zh: ['修好：换公司时有时候会一直转、打不开。现在等几秒没有回应，app 会自己重新载入一次，打开你选的那间；还是打不开，就显示「再试一次」和「其他公司」。'],
     en: ['Fixed: changing company could keep spinning and never open. Now, when nothing comes back after a few seconds, the app loads itself again once and opens the company you picked; if it still does not open, it shows "Try again" and "Other companies".'],

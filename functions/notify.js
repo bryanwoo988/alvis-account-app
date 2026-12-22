@@ -102,7 +102,7 @@ module.exports = ({ db, FieldValue, getMessaging, K, I18N }) => {
      rules refuse. Here, and only here, a company is removed, and only an empty one: a document in any collection under it
      keeps it, other than who was invited (access), what they may see (vp) and the name shown to them (pub), which go
      with it. The first company of an account always stays. A company that stays gets dropNo with the reason, and the app says so. */
-  const DROP_WITH = ['access', 'vp', 'pub'];
+  const DROP_WITH = ['access', 'vp', 'pub', 'vn'];   // vn: the names invited people may read; the real ones (parties) are looked at like everything else
   async function dropEmpty(bookId, asked) {
     const ref = db.collection('books').doc(bookId);
     const now = await ref.get(); if (!now.exists || now.data().dropAsked !== asked) return 0;   // taken back, or already answered

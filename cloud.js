@@ -260,6 +260,8 @@
   var VP = ['name', 'client', 'contract', 'startDate', 'cpcDate', 'retPct', 'retCapPct', 'halfAtCpc', 'dlpMonths', 'termDays', 'createdAt'];
   function safeProject(o) { var x = { g: String(o.groupId || '') }; VP.forEach(function (k) { if (o[k] !== undefined && o[k] !== null) x[k] = o[k]; }); return x; }
   function safeParty(o) { return { name: String(o.name || ''), kind: String(o.kind || '') }; }
+  var CATS_DOC = '_cats';
+  function safeCats(l) { return l.filter(function (c) { return c && typeof c.id === 'string'; }).slice(0, 60).map(function (c) { var o = { id: String(c.id).slice(0, 40) }; if (typeof c.name === 'string' && c.name) o.name = c.name.slice(0, 40); if (c.off === true) o.off = true; return o; }); }
   function same(a, b) { return JSON.stringify(Object.keys(a).sort().map(function (k) { return [k, a[k]]; })) === JSON.stringify(Object.keys(b).sort().map(function (k) { return [k, b[k]]; })); }
 
   /* The app's storage, kept in one company's books. Entries and their history lines are saved together, so the
@@ -268,6 +270,13 @@
     if (!isMine(bookId)) { CL.cur = ''; return viewStore(bookId); }
     CL.cur = bookId;
     var ref = bookRef(bookId), unsubs = [], known = {}, timer = null;
+    /* A save has an end too. Seen on an iPhone: the app said "Saved", and the entry was never there, not after closing and
+       opening the app either. The library answers a save on this device at once (the collection's listener fires, with
+       or without internet). So a save now waits for that. Nothing within a few seconds, no answer from the server, and
+       the library does not answer a question it can answer from the device -> the save is refused as 'stuck', and the
+       app says so and loads itself afresh. */
+    var seen = {}, waits = [], SAVE_WAIT = 4000;
+    function landed() { waits.slice().forEach(function (w) { if (w.cs.every(function (c) { return (seen[c] || 0) > w.at[c]; })) w.ok(); }); }
     ALL.forEach(function (c) { known[c] = {}; });
     function clean(o) { var x = Object.assign({}, o); delete x.sat; delete x.lastLog; delete x.gone; delete x.usat; delete x.fat; return x; }
     /* keep the copies invited people read (vp, pub/info) the same as the real thing. Only writes what differs. */
@@ -280,7 +289,11 @@
       if (!live || !liveSure || !vp || pub === undefined || !sets || !liveN || !liveNSure || !vn) return;
       var b = CL.db.batch(), n = 0, seen = {}, seenN = {};
       liveN.forEach(function (p) { seenN[p.id] = 1; var want = safeParty(p); if (!vn[p.id] || !same(vn[p.id], want)) { b.set(ref.collection('vn').doc(p.id), want); n++; } });
-      Object.keys(vn).forEach(function (id) { if (!seenN[id]) { b.delete(ref.collection('vn').doc(id)); n++; } });
+      Object.keys(vn).forEach(function (id) { if (!seenN[id] && id !== CATS_DOC) { b.delete(ref.collection('vn').doc(id)); n++; } });
+      /* the company's own cost categories (names it gave, ones it added), for invited people who may see costs: kept with the
+         names of suppliers, which only they can read. No list of its own = no document. */
+      var wantC = Array.isArray(sets.cats) && sets.cats.length ? { cats: safeCats(sets.cats) } : null;
+      if (wantC ? (!vn[CATS_DOC] || !same(vn[CATS_DOC], wantC)) : !!vn[CATS_DOC]) { if (wantC) b.set(ref.collection('vn').doc(CATS_DOC), wantC); else b.delete(ref.collection('vn').doc(CATS_DOC)); n++; }
       live.forEach(function (p) { seen[p.id] = 1; var want = safeProject(p); if (!vp[p.id] || !same(vp[p.id], want)) { b.set(ref.collection('vp').doc(p.id), want); n++; } });
       Object.keys(vp).forEach(function (id) { if (!seen[id]) { b.delete(ref.collection('vp').doc(id)); n++; } });
       var info = { company: String(sets.company || '').slice(0, 80), currency: String(sets.currency || '').slice(0, 8) };
@@ -296,10 +309,11 @@
           unsubs.push(ref.collection(c).onSnapshot({ includeMetadataChanges: true }, function (snap) {
             var items = [], quotes = [], k = {};
             snap.forEach(function (d) { var o = d.data({ serverTimestamps: 'estimate' }); k[d.id] = o.gone ? 'gone' : 'live'; if (o.gone) return; var x = clean(o); x.id = d.id; (c === 'rems' && o.q ? quotes : items).push(x); });
-            known[c] = k; onData(c, items, !snap.metadata.fromCache);
+            known[c] = k; seen[c] = (seen[c] || 0) + 1; onData(c, items, !snap.metadata.fromCache);
             if (c === 'rems') onData('quotes', quotes, !snap.metadata.fromCache);
             if (c === 'projects') { live = items; liveSure = !snap.metadata.fromCache && !snap.metadata.hasPendingWrites; mirrorSoon(); }
             if (c === 'parties') { liveN = items; liveNSure = !snap.metadata.fromCache && !snap.metadata.hasPendingWrites; mirrorSoon(); }
+            landed();
           }, onError));
         });
         unsubs.push(ref.onSnapshot(function (d) { sets = d.exists ? Object.assign({}, d.data().settings || {}) : {}; onSettings(Object.assign({}, sets)); mirrorSoon(); }, onError));
@@ -311,11 +325,13 @@
         unsubs.push(ref.collection('vn').onSnapshot(META, function (snap) { if (snap.metadata.fromCache) return; vn = {}; snap.forEach(function (d) { vn[d.id] = d.data(); }); mirrorSoon(); }, function () { vn = null; }));
         unsubs.push(ref.collection('pub').doc('info').onSnapshot(META, function (d) { if (d.metadata.fromCache) return; pub = d.exists ? d.data() : null; mirrorSoon(); }, function () { pub = undefined; }));
       },
-      stop: function () { clearTimeout(timer); unsubs.forEach(function (u) { u(); }); unsubs = []; },
+      stop: function () { clearTimeout(timer); unsubs.forEach(function (u) { u(); }); unsubs = []; waits.slice().forEach(function (w) { w.ok(); }); },
       gone: function (c, id) { return !!known[c] && known[c][id] === 'gone'; },
       /* ops: [{ t: 'put' | 'del', c: collection, o: object | id: id, log: id of the history line saved with it }] */
       commit: function (ops) {
-        var b = CL.db.batch(), who = me(), bump = false, alt = null;
+        var b, who = me(), bump = false, alt = null, cs = [], at = {};
+        try { b = CL.db.batch();
+        ops.forEach(function (op) { var c0 = op.c === 'quotes' ? 'rems' : op.c; if (ALL.indexOf(c0) >= 0 && cs.indexOf(c0) < 0) { cs.push(c0); at[c0] = seen[c0] || 0; } });
         ops.forEach(function (op) {
           if (op.alt) alt = op.alt;   // what to save instead if the server will not take an edit joined to an earlier one
           var c = op.c === 'quotes' ? 'rems' : op.c, id = op.t === 'put' ? op.o.id : op.id, d = ref.collection(c).doc(id), exists = !!known[c][id];
@@ -339,10 +355,16 @@
         /* Something left what an invited person may see (a project changed group, an entry changed project or was
            deleted): the counter they watch goes up in the same save, and their apps ask the server afresh. */
         if (bump && v2()) b.set(ref.collection('pub').doc('info'), { rev: Date.now() }, { merge: true });
+        } catch (e) { return Promise.reject(/invalid/.test(String((e && e.code) || '')) ? e : { code: 'stuck', how: 'throw' }); }   // the library itself gave up: said, not swallowed
         /* The save is kept on this device at once and sent when there is internet, so the app does not wait for the
            server. If the server refuses it, the screen goes back to what the server holds and onFail says so. */
-        b.commit().catch(function (e) { if (alt && /permission/.test((e && e.code) || '')) st.commit(alt); else if (onFail) onFail(e); });
-        return Promise.resolve();
+        return new Promise(function (res, rej) {
+          var over = false, w = { cs: cs, at: at, ok: function () { end(res); } };
+          function end(f, v) { if (over) return; over = true; clearTimeout(t); waits = waits.filter(function (x) { return x !== w; }); f(v); }
+          var t = setTimeout(function () { alive(bookId).then(function (a) { if (a && a.ok) end(res); else end(rej, { code: 'stuck', how: (a && a.how) || '?' }); }, function () { end(rej, { code: 'stuck', how: 'err' }); }); }, SAVE_WAIT);
+          waits.push(w);
+          b.commit().then(function () { end(res); }, function (e) { end(res); if (alt && /permission/.test((e && e.code) || '')) st.commit(alt).catch(function () { /* said once already */ }); else if (onFail) onFail(e); });
+        });
       },
       canFold: function () { return v2(); },   // folding edits needs the cloud rules that came with groups
       put: function (c, o) { return st.commit([{ t: 'put', c: c, o: o }]); },
@@ -356,7 +378,10 @@
      One listener per group for its projects, then a small set per project, each asking for exactly what the
      rules allow, because the server refuses a question that could return anything more. */
   function viewStore(bookId) {
-    var ref = bookRef(bookId), uid = CL.user.uid, base = [], grp = {}, per = {}, acc = null, accKnown = false, costs = false, cb = null, names = {}, asked = {};
+    var ref = bookRef(bookId), uid = CL.user.uid, base = [], grp = {}, per = {}, acc = null, accKnown = false, costs = false, cb = null, names = {}, asked = {}, pubS = {}, vcats = null, tell = null;
+    function settingsOut() { if (tell) tell(Object.assign({}, pubS, costs && vcats ? { cats: vcats } : {})); }
+    /* with costs on: the company's own cost categories, so a bill shows the name the company gave its category */
+    function askCats() { if (!costs) { vcats = null; return; } ref.collection('vn').doc(CATS_DOC).get().then(function (d) { vcats = d.exists && Array.isArray(d.data().cats) ? d.data().cats : null; settingsOut(); }, function () { /* not allowed, or offline: the built-in names */ }); }
     function stopProject(pid) { if (per[pid]) { per[pid].off.forEach(function (u) { u(); }); delete per[pid]; } }
     function out(c) {
       if (!cb) return;
@@ -427,7 +452,7 @@
       /* what this person was given: how many groups, and whether costs too. known: false until the server said */
       lim: function () { return { known: accKnown, groups: acc && Array.isArray(acc.groups) ? acc.groups.length : 0, costs: costs }; },
       start: function (onData, onSettings, onError) {
-        cb = onData;
+        cb = onData; tell = onSettings;
         onData('rems', [], true); onData('quotes', [], true);
         var pubOn = false;
         base.push(ref.collection('access').doc(uid).onSnapshot({ includeMetadataChanges: true }, function (d) {
@@ -435,10 +460,10 @@
           acc = d.exists ? d.data() : null; accKnown = !d.metadata.fromCache || d.exists;
           if (d.exists && !pubOn) { pubOn = true; base.push(ref.collection('pub').doc('info').onSnapshot(function (p) {
             var r = p.exists ? +p.data().rev || 0 : 0; if (rev !== null && r !== rev && !p.metadata.fromCache) refresh(); if (!p.metadata.fromCache) rev = r;
-            onSettings(p.exists ? { company: p.data().company || '', currency: p.data().currency || '' } : {});
-          }, function () { pubOn = false; onSettings({}); })); }
+            pubS = p.exists ? { company: p.data().company || '', currency: p.data().currency || '' } : {}; settingsOut(); askCats();
+          }, function () { pubOn = false; pubS = {}; settingsOut(); })); }
           var want = acc && Array.isArray(acc.groups) ? acc.groups.filter(function (g) { return typeof g === 'string' && g; }).slice(0, 20) : [], c = !!acc && acc.costs === true;
-          if (c !== costs) { Object.keys(per).forEach(stopProject); costs = c; names = {}; asked = {}; }
+          if (c !== costs) { Object.keys(per).forEach(stopProject); costs = c; names = {}; asked = {}; askCats(); settingsOut(); }
           Object.keys(grp).forEach(function (g) { if (want.indexOf(g) < 0) stopGroup(g); });
           want.forEach(function (g) { if (!grp[g]) startGroup(g); });
           projects();
@@ -446,7 +471,7 @@
         onSettings({}); lastFresh = Date.now();
         document.addEventListener('visibilitychange', onShow);
       },
-      stop: function () { document.removeEventListener('visibilitychange', onShow); cb = null; base.forEach(function (u) { u(); }); base = []; Object.keys(grp).forEach(stopGroup); Object.keys(per).forEach(stopProject); },
+      stop: function () { document.removeEventListener('visibilitychange', onShow); cb = null; tell = null; base.forEach(function (u) { u(); }); base = []; Object.keys(grp).forEach(stopGroup); Object.keys(per).forEach(stopProject); },
       gone: function () { return false; },
       commit: function () { return Promise.reject({ code: 'permission-denied' }); },
       put: function () { return Promise.reject({ code: 'permission-denied' }); },

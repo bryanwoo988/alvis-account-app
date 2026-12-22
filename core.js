@@ -55,7 +55,25 @@
   /* Cost categories. Older records stored a Chinese label, so those are mapped to the keys. */
   var CAT_KEYS = ['material', 'machine', 'wages', 'subcon', 'other'];
   var OLD_CATS = { '材料': 'material', '人工': 'wages', '分包': 'subcon', '机械和工具': 'machine', '运输': 'other', '办公室': 'other', '其他': 'other' };
-  function catKey(v, partyKind) {
+  /* A company's own list of cost categories (settings.cats), in the order it shows them: [{ id, name, off }].
+     The five built in always exist: they keep their ids, and may carry a name of the company's own (name: '' = the
+     app's word for it, in the language in use). One the company added has an id of its own and its name as typed.
+     off: not offered for new entries any more; what was recorded under it stays under it and still counts.
+     No list in the settings = the five built in, as before. */
+  function catList(settings) {
+    var raw = settings && Array.isArray(settings.cats) ? settings.cats : [], seen = {}, out = [];
+    raw.forEach(function (c) {
+      if (!c || typeof c.id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(c.id) || seen[c.id]) return;
+      var built = CAT_KEYS.indexOf(c.id) >= 0, name = typeof c.name === 'string' ? c.name.trim().slice(0, 40) : '';
+      if (!built && !name) return;
+      seen[c.id] = 1; out.push({ id: c.id, name: name, off: c.off === true, built: built });
+    });
+    CAT_KEYS.forEach(function (k) { if (!seen[k]) out.push({ id: k, name: '', off: false, built: true }); });
+    return out;
+  }
+  /* ids: the ids of the company's own list, when there is one (an id that is not in it falls back as before) */
+  function catKey(v, partyKind, ids) {
+    if (ids && ids.indexOf(v) >= 0) return v;
     if (CAT_KEYS.indexOf(v) >= 0) return v;
     if (OLD_CATS[v]) return OLD_CATS[v];
     return partyKind === 'contractor' ? 'subcon' : (partyKind === 'supplier' ? 'material' : 'other');
@@ -131,7 +149,8 @@
       return { claimed: 0, claimNet: 0, retHeld: 0, retReceived: 0, received: 0, otherIn: 0, receivable: 0,
         billed: 0, directCost: 0, cost: 0, paid: 0, payable: 0, claims: 0, bills: 0 };
     }
-    function blankCats() { var o = {}; CAT_KEYS.forEach(function (k) { o[k] = 0; }); return o; }
+    var catIds = catList(state.settings).map(function (c) { return c.id; });
+    function blankCats() { var o = {}; catIds.forEach(function (k) { o[k] = 0; }); return o; }
     var stats = {}, company = blank(), total = blank();
     company.costBy = blankCats(); total.costBy = blankCats();
     projects.forEach(function (p) { stats[p.id] = blank(); stats[p.id].costBy = blankCats(); });
@@ -146,7 +165,7 @@
         s.claims++; s.claimed += num(d.amount); s.claimNet += v.net; s.retHeld += num(d.retention); s.receivable += v.outstanding;
       } else {
         s.bills++; s.billed += num(d.amount); s.payable += v.outstanding;
-        s.costBy[catKey(d.cat, partyById[d.partyId] && partyById[d.partyId].kind)] += num(d.amount);
+        s.costBy[catKey(d.cat, partyById[d.partyId] && partyById[d.partyId].kind, catIds)] += num(d.amount);
         var ps = partyStats[d.partyId]; if (ps) { ps.billed += num(d.amount); ps.payable += v.outstanding; }
       }
     });
@@ -159,7 +178,7 @@
       } else {
         s.paid += a;
         var linked = p.docId ? docById[p.docId] : null;
-        if (!linked) { s.directCost += a; s.costBy[catKey(p.cat, partyById[p.partyId] && partyById[p.partyId].kind)] += a; }
+        if (!linked) { s.directCost += a; s.costBy[catKey(p.cat, partyById[p.partyId] && partyById[p.partyId].kind, catIds)] += a; }
         var ps = partyStats[p.partyId] || (linked && partyStats[linked.partyId]); if (ps) { ps.paid += a; if (!linked) ps.direct += a; }
       }
     });
@@ -173,7 +192,7 @@
       s.profit = r2(s.income - s.cost);
       s.margin = s.income > 0 ? s.profit / s.income * 100 : 0;
       s.cash = r2(s.received - s.paid);
-      CAT_KEYS.forEach(function (k) { s.costBy[k] = r2(s.costBy[k]); });
+      catIds.forEach(function (k) { s.costBy[k] = r2(s.costBy[k]); });
       return s;
     }
     var retention = [];
@@ -192,9 +211,9 @@
     });
     finish(company);
     var shareSum = 0;
-    projects.forEach(function (p) { keys.forEach(function (k) { total[k] += stats[p.id][k]; }); CAT_KEYS.forEach(function (k) { total.costBy[k] += stats[p.id].costBy[k]; }); shareSum += stats[p.id].share; });
+    projects.forEach(function (p) { keys.forEach(function (k) { total[k] += stats[p.id][k]; }); catIds.forEach(function (k) { total.costBy[k] += stats[p.id].costBy[k]; }); shareSum += stats[p.id].share; });
     keys.forEach(function (k) { total[k] += company[k]; });
-    CAT_KEYS.forEach(function (k) { total.costBy[k] += company.costBy[k]; });
+    catIds.forEach(function (k) { total.costBy[k] += company.costBy[k]; });
     finish(total);
     total.share = r2(shareSum);
     total.contract = r2(projects.reduce(function (a, p) { return a + num(p.contract); }, 0));
@@ -375,7 +394,7 @@
   var api = { num: num, r2: r2, todayISO: todayISO, parseISO: parseISO, addDays: addDays, addMonths: addMonths,
     daysBetween: daysBetween, parseMoney: parseMoney, fmtNum: fmtNum, newId: newId, suggestRetention: suggestRetention,
     retentionSchedule: retentionSchedule, compute: compute, toCSV: toCSV, demoData: demoData,
-    CAT_KEYS: CAT_KEYS, catKey: catKey, partyStatement: partyStatement, icsEvent: icsEvent };
+    CAT_KEYS: CAT_KEYS, catKey: catKey, catList: catList, partyStatement: partyStatement, icsEvent: icsEvent };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AcctCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
