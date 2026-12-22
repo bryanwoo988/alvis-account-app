@@ -81,6 +81,8 @@
   if (bare) { document.body.style.padding = '2px'; document.getElementById('bar').style.display = 'none'; out.style.cssText = 'margin:2px 0 0;font-size:11px;white-space:nowrap;overflow:hidden'; }
   if (q.get('quiet')) f.inert = true;
   if (q.get('theme')) localStorage.setItem('acct.theme', JSON.stringify({ mode: q.get('theme'), l: 'classic', d: 'midnight' }));
+  /* only for the testing browser, after it was shown the stand-in sign-in preview: forget that made-up sign-in */
+  if (q.get('clean') === 'stub') ['acct.signedin', 'acct.book', 'acct.multi'].forEach(function (k) { localStorage.removeItem(k); });
   var seedNote = q.get('seed') === 'width-test' ? seed(false) : q.get('seed') === 'groups-test' ? seed(true) : '';
   if (q.get('lang')) localStorage.setItem('acct.lang', q.get('lang'));
 
