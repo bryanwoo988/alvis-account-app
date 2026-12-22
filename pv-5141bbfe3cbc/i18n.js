@@ -811,7 +811,7 @@
     tq_old: ['以前的（{0}）', 'Earlier ones ({0})', 'Yang terdahulu ({0})'],
     tq_new: ['新 Tender', 'New tender', 'Tender baharu'],
     tq_edit: ['Tender', 'Tender', 'Tender'],
-    tq_won_btn: ['中了，开 Project', 'Won, start project', 'Berjaya, mula projek'],
+    tq_won_btn: ['中了', 'Won', 'Berjaya'],
     tq_lost_btn: ['没中', 'Not won', 'Tidak berjaya'],
     tq_see_project: ['看这个 Project', 'Open the project', 'Buka projek'],
     tq_reopen: ['重新跟进', 'Follow up again', 'Susuli semula'],

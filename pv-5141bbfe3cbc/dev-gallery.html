@@ -22,7 +22,7 @@
     f.src = 'dev-narrow.html?tour=1&bare=1&quiet=1&w=' + w + '&h=' + h + '&lang=' + encodeURIComponent(q.get('lang') || steps[i].split(':')[0]) + '&theme=' + encodeURIComponent(q.get('theme') || 'light') + '&stop=' + encodeURIComponent(steps[i]);
     box.appendChild(f); fs.push(f); setTimeout(function () { add(i + 1); }, 1500);
   }
-  setTimeout(function () { add(0); }, q.get('seed') ? 2500 : 0);
+  setTimeout(function () { add(0); }, 6000);   // late, so a tool that reads the page as it loads does not read the frames
   setInterval(function () {
     var n = 0, miss = 0; fs.forEach(function (f) { try { var t = f.contentDocument.getElementById('out').textContent; if (/^STOPPED/.test(t)) n++; else if (/^NOT REACHED/.test(t)) { n++; miss++; } } catch (e) { /* loading */ } });
     document.getElementById('done').textContent = fs.length === steps.length && n === steps.length ? 'ALL ' + n + ' FRAMES READY' + (miss ? ', ' + miss + ' not reached' : '') : 'waiting ' + n + '/' + steps.length;
