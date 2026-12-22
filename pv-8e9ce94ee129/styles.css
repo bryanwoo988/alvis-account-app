@@ -897,9 +897,10 @@ main > .gsec, #p-res > .gsec { margin-top: 18px; }
 .pf-none .empty { padding-bottom: 22px; }
 /* on a phone the + for a new entry sits beside the menu bar, so it never covers a figure on the page */
 @media (max-width: 899px) {
-  html:not(.ro) .nav { right: 84px; }
-  .fab, .fab.away { right: 12px; bottom: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: 64px; height: var(--navh, 72px); border-radius: 32px; transform: none; opacity: 1; pointer-events: auto; }
+  html:not(.ro) .nav { left: 8px; right: 72px; margin: 0; max-width: none; }
+  html:not(.ro) .nav-btn { padding-left: 0; padding-right: 0; font-size: 10.5px; letter-spacing: -.01em; }
+  html:not(.ro) .nav-btn .nl { padding: 0; }
+  .fab, .fab.away { right: 8px; bottom: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: 58px; height: 58px; border-radius: 50%; transform: none; opacity: 1; pointer-events: auto; }
 }
-@media (max-width: 899px) and (min-width: 617px) { .fab, .fab.away { right: auto; left: calc(50% + 232px); } }
-@media (max-width: 345px) { html:not(.ro) .nav { right: 76px; } .fab, .fab.away { right: 6px; width: 62px; } }
-@media (max-width: 899px) { html:has(#fab[hidden]) .nav { right: 12px; } }
+@media (max-width: 899px) and (min-width: 600px) { html:not(.ro) .nav { left: 50%; right: auto; width: 520px; margin-left: -294px; } .fab, .fab.away { right: auto; left: 50%; margin-left: 234px; } }
+@media (max-width: 899px) { html:has(#fab[hidden]) .nav { left: 12px; right: 12px; } }
