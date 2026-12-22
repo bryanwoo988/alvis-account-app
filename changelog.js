@@ -1,8 +1,13 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history.
    at = the moment the version was published (UTC); the app shows it on the phone's own clock. 1.0.0 and 1.1.0 came before this record and have a date only. */
-window.APP_VERSION = '1.11.3';
-window.APP_DATE = '2026-12-22T06:07Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.11.4';
+window.APP_DATE = '2026-12-22T12:12Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.11.4', date: '2026-12-22', at: '2026-12-22T12:12Z', items: {
+    zh: ['Project 页上每个 Group 多了一个分享的按钮：按一下就打开手机的分享选单，把这个 Group 的邀请发给人。还没有邀请码的 Group 会先开一个。', '修好：复制邀请码之后，提示写的是「已复制」，不再是讲 Excel 的那一句。'],
+    en: ['Each group on the Projects page now has a share button: one tap opens the phone\'s share menu with that group\'s invitation. A group with no code yet gets one first.', 'Fixed: after copying an invitation code the note says "Copied", not the line about Excel.'],
+    ms: ['Setiap kumpulan pada halaman Projek kini ada butang kongsi: satu ketikan membuka menu kongsi telefon dengan jemputan kumpulan itu. Kumpulan yang belum ada kod akan dibuatkan satu dahulu.', 'Dibaiki: selepas menyalin kod jemputan, nota menyatakan "Disalin", bukan ayat tentang Excel.']
+  } },
   { v: '1.11.3', date: '2026-12-22', at: '2026-12-22T06:07Z', items: {
     zh: ['重新打开 app 时，直接显示上次开着的那间公司，不再先出现空的画面、过一下才换过去。手机会记住上次那间公司，先用手机里留着的资料显示，再跟云端对。'],
     en: ['When the app is opened again it goes straight to the company that was open last time, instead of an empty screen that changes a moment later. The phone remembers that company and shows the copy it keeps first, then checks with the cloud.'],

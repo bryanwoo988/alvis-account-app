@@ -1091,6 +1091,18 @@
     if (!quiet) { go('projects'); window.scrollTo(0, 0); }
     return gid;
   }
+  /* Hand a group's invitation (a sentence with the code, and the link that fills it in) to the phone's share menu; where the
+     browser has none, copy it. late: the code was only just made, so the tap may be too old for the phone to open its
+     menu or let us copy - then the group's own page opens, where the code and its Share button are. */
+  function groupShare(gid, code, late) {
+    var b = ownBook(), c = code || groupCodeOf(gid); if (!b || !c) return false;
+    var url = shareUrl().split('#')[0].split('?')[0] + '?join=' + c, text = T('cl_share_text', b.name || appName(), c);
+    var plain = function () { if (late) groupSheet(gid); else copyText(text + ' ' + url, 'share_copied'); };
+    if (typeof navigator.share !== 'function') { plain(); return true; }
+    var p; try { p = navigator.share({ text: text, url: url }); } catch (e) { p = Promise.reject(e); }
+    Promise.resolve(p).catch(function (e) { if (!e || e.name !== 'AbortError') plain(); });   // AbortError: they closed the menu
+    return true;
+  }
   function groupRefresh() { if (sheetState && sheetState.type === 'group') { var kept = keepFields(); groupSheet(sheetState.ctx); if (sheetState && sheetState.type === 'group') putFields(kept); } }
   function groupDelete(gid) {
     var g = groups().filter(function (x) { return x.id === gid; })[0]; if (!g) return;
@@ -1223,7 +1235,7 @@
       var own = ownBook();
       gs.forEach(function (g) {
         var l = list.filter(function (p) { return projGroup(p) === g.id; }), nv = groupPeople(g.id).length;
-        x += '<div class="gsec" role="button" tabindex="0" data-act="group" data-id="' + esc(g.id) + '"><span class="gsec-i">' + ic('users') + '</span><b>' + esc(g.name) + '</b><span class="cnt">' + l.length + '</span><span class="gsec-r">' + (nv ? h('g_people_n', nv) : (own ? h('g_invite') : h('g_open'))) + ic('chev') + '</span></div>' +
+        x += '<div class="gsec" role="button" tabindex="0" data-act="group" data-id="' + esc(g.id) + '"><span class="gsec-i">' + ic('users') + '</span><b>' + esc(g.name) + '</b><span class="cnt">' + l.length + '</span>' + (own && own.v2 === true ? '<button type="button" class="gsec-s" data-act="g-share" data-id="' + esc(g.id) + '" aria-label="' + h('g_share') + '" title="' + h('g_share') + '"' + (cloudBusy ? ' disabled' : '') + '>' + ic('share') + '</button>' : '') + '<span class="gsec-r">' + (nv ? h('g_people_n', nv) : (own ? h('g_invite') : h('g_open'))) + ic('chev') + '</span></div>' +
           (l.length ? grid(l) : '<p class="gsec-none">' + h('g_empty') + '</p>');
       });
       var rest = list.filter(function (p) { return !projGroup(p); });
@@ -2408,8 +2420,8 @@
     if (which === 'cash') saveFile('accounting-cash-' + K.todayISO() + '.csv', K.toCSV(csvRows(cashTable())));
     else saveFile('accounting-claim-bill-' + K.todayISO() + '.csv', K.toCSV(csvRows(docTable())));
   }
-  function copyText(t) {
-    try { navigator.clipboard.writeText(t).then(function () { toast(T('copied')); }, function () { toast(T('no_download'), true); }); }
+  function copyText(t, said) {
+    try { navigator.clipboard.writeText(t).then(function () { toast(T(said || 'copied')); }, function () { toast(T('no_download'), true); }); }
     catch (e) { toast(T('no_download'), true); }
   }
   function calendarFile(el) {
@@ -2440,11 +2452,14 @@
     'bk-add': bookNewSheet, 'bk-hide': bookTuck, 'bk-tucked': function () { BK.tucked = !BK.tucked; var kept = keepFields(); accountSheet(); putFields(kept); },
     'cl-open': function (el) { try { localStorage.setItem('acct.book', el.dataset.id); } catch (e) { /* private mode */ } closeSheet(); cloudChanged(); go('overview'); },
     'cl-join': function () { var c = val('f-code').toUpperCase(); if (!CLD.okCode(c)) return err('f-code', T('cl_bad_code')); err('f-code', ''); joinBooks(c); },
-    'cl-copy': function (el) { var c = groupCodeOf(el.dataset.id); if (c) copyText(c); },
-    'cl-share': function (el) {
-      var b = ownBook(), c = groupCodeOf(el.dataset.id); if (!b || !c) return;
-      var url = shareUrl().split('#')[0].split('?')[0] + '?join=' + c, text = T('cl_share_text', b.name || appName(), c);
-      if (navigator.share) navigator.share({ text: text, url: url }).catch(function () { /* closed */ }); else copyText(text + ' ' + url);
+    'cl-copy': function (el) { var c = groupCodeOf(el.dataset.id); if (c) copyText(c, 'share_copied'); },
+    'cl-share': function (el) { groupShare(el.dataset.id); },
+    /* the share mark on a group, on the Projects page: straight to the phone's share menu. A group with no code yet gets one first */
+    'g-share': function (el) {
+      var gid = el.dataset.id, own = ownBook(); if (!own || own.v2 !== true) return groupSheet(gid);
+      if (groupCodeOf(gid)) return groupShare(gid);
+      if (cloudBusy) return;
+      busy('code', CLD.groupCode(gid)).then(function (code) { queueRender(); if (!groupShare(gid, code, true)) groupSheet(gid); }, function (e) { if (/permission/.test((e && e.code) || '')) toast(T('g_not_open'), true, 6000); else cloudFail(e); });
     },
     'cl-newcode': function (el) { var gid = el.dataset.id; confirmSheet(T('cl_new_code'), T('cl_new_code_text'), T('cl_new_code'), function () { return CLD.groupCode(gid, true).then(function () { setTimeout(function () { groupSheet(gid); }, 50); }, function (e) { cloudFail(e); throw e; }); }, T('cl_new_code_done')); },
     'cl-remove': function (el) { var id = el.dataset.id, gid = el.dataset.g; confirmSheet(T('cl_remove'), T('cl_remove_text'), T('cl_remove'), function () { return CLD.drop(CLD.user().uid, id, gid).then(function () { setTimeout(function () { groupSheet(gid); }, 50); }, function (e) { cloudFail(e); throw e; }); }, T('cl_removed')); },
@@ -2541,7 +2556,7 @@
     if (fn && RO && RO_STOP.indexOf(el.dataset.act) >= 0) { ev.preventDefault(); return toast(T('ro_toast'), true); }
     if (fn) { ev.preventDefault(); fn(el); }
   });
-  var RO_STOP = ['add', 'receive', 'pay', 'new-claim', 'new-bill', 'new-project', 'new-rem', 'receive-ret', 'rem-done', 'load-demo', 'clear-demo', 'loa', 'notif', 'undo-new', 'sheet-delete', 'new-tender', 'edit-tender', 'tender-won', 'tender-lost', 'tender-reopen', 'tender-later', 'new-group', 'group', 'g-code', 'g-costs', 'g-pick', 'g-del', 'edit-project', 'edit-party', 'open-party', 'backup-save'];
+  var RO_STOP = ['add', 'receive', 'pay', 'new-claim', 'new-bill', 'new-project', 'new-rem', 'receive-ret', 'rem-done', 'load-demo', 'clear-demo', 'loa', 'notif', 'undo-new', 'sheet-delete', 'new-tender', 'edit-tender', 'tender-won', 'tender-lost', 'tender-reopen', 'tender-later', 'new-group', 'group', 'g-share', 'g-code', 'g-costs', 'g-pick', 'g-del', 'edit-project', 'edit-party', 'open-party', 'backup-save'];
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape' && !$('overlay').hidden) return closeSheet();
     if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.getAttribute && ev.target.getAttribute('role') === 'button' && ev.target.dataset.act && ACT[ev.target.dataset.act]) { ev.preventDefault(); ACT[ev.target.dataset.act](ev.target); }

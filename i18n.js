@@ -799,6 +799,7 @@
     g_del_done: ['Group 删除了', 'Group deleted', 'Kumpulan dipadam'],
     g_people_n: ['{0} 人在看', '{0} viewing', '{0} melihat'],
     g_invite: ['邀请', 'Invite', 'Jemput'],
+    g_share: ['分享邀请', 'Share invitation', 'Kongsi jemputan'],
     g_open: ['管理', 'Manage', 'Urus'],
     g_empty: ['还没有 Project。', 'No projects yet.', 'Belum ada projek.'],
     g_none: ['没分 Group', 'No group', 'Tiada kumpulan'],
