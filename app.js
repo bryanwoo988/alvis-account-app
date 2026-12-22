@@ -749,7 +749,7 @@
   function hideWelcome() {
     if (!W.shown) return;
     W.shown = false; W.busy = ''; clearTimeout(W.timer);
-    var w = $('welcome'); w.hidden = true; w.innerHTML = ''; w.classList.remove('leave'); document.documentElement.classList.remove('welcoming');
+    var w = $('welcome'); w.hidden = true; w.innerHTML = ''; w.classList.remove('leave'); w.classList.remove('typing'); document.documentElement.classList.remove('welcoming');
   }
   /* signed in from the page: it fades into the app; a new account is then asked what to do with it */
   function leaveWelcome() {
@@ -783,6 +783,11 @@
       '<div class="wcard' + (still ? ' still' : '') + (tall ? ' tall' : '') + '">' + card + '</div>' +
       (W.menu ? '<div class="wdim" data-act="w-menu"></div><div class="wmenu">' + LANGS.map(function (l) { return '<button type="button" class="' + (l === lang ? 'on' : '') + '" data-act="w-lang" data-lang="' + l + '">' + esc(I18N[l].lang_name) + (l === lang ? ic('check') : '') + '</button>'; }).join('') + '</div>' : '');
     var inp = $('w-code'); if (inp) inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); welcomeGoogle(); } });
+    /* typing the code on a phone: the card moves to the top, out of the keyboard's way (as Map Notes does) */
+    if (inp) {
+      inp.addEventListener('focus', function () { if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 700) w.classList.add('typing'); });
+      inp.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== $('w-code')) w.classList.remove('typing'); }, 150); });
+    }
     if (inp) inp.addEventListener('input', function () { W.code = inp.value; if (W.bad) { W.bad = false; var e = w.querySelector('.werr'); if (e) e.hidden = true; } });
   }
   function welcomeGoogle() {
@@ -1992,7 +1997,7 @@
     'log-f': function (el) { ui.logf = el.dataset.v; render(); },
     account: function () { if (!CLD) return; if (!CLD.user() && CLD.known() && !CLD.error()) showWelcome(); else accountSheet(); },
     'w-google': welcomeGoogle, 'w-guest': welcomeGuest,
-    'w-step': function (el) { W.step = el.dataset.v; W.menu = false; W.bad = false; renderWelcome(true); },
+    'w-step': function (el) { $('welcome').classList.remove('typing'); W.step = el.dataset.v; W.menu = false; W.bad = false; renderWelcome(true); },
     'w-menu': function () { W.menu = !W.menu; renderWelcome(true); },
     'w-lang': function (el) { W.menu = false; chooseLang(el.dataset.lang); renderWelcome(true); },
     a2hs: a2hsSheet, 'a2-tab': function (el) { A2.tab = el.dataset.v; a2Redraw(); }, 'a2-install': a2Install,
