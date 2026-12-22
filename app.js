@@ -779,7 +779,7 @@
       '<div class="wor">' + h('w_or') + '</div><button type="button" class="wbtn gst" data-act="w-guest">' + h('w_guest') + '</button><p class="wsub">' + h('w_guest_sub') + '</p>' + links;
     var tall = !W.busy && (W.step === 'a2hs' || W.step === 'code');
     w.innerHTML = '<button type="button" class="wlang" data-act="w-menu" aria-haspopup="true" aria-expanded="' + W.menu + '">' + ic('globe') + esc(I18N[lang].lang_name) + '<span aria-hidden="true">▾</span></button>' +
-      ('<div class="whero' + (tall ? ' small' : '') + '"><div class="rings" aria-hidden="true">' + [220, 340, 470, 620].map(function (d) { return '<i style="width:' + d + 'px;height:' + d + 'px"></i>'; }).join('') + '</div><div class="wlogo">' + BRAND + '</div><div class="tt">' + h('app_name') + '</div><div class="ss">' + h('w_tag') + '</div></div>') +
+      ('<div class="whero' + (tall ? ' small' : '') + '"><div class="wlogo">' + BRAND + '</div><div class="tt">' + h('app_name') + '</div><div class="ss">' + h('w_tag') + '</div></div>') +
       '<div class="wcard' + (still ? ' still' : '') + (tall ? ' tall' : '') + '">' + card + '</div>' +
       (W.menu ? '<div class="wdim" data-act="w-menu"></div><div class="wmenu">' + LANGS.map(function (l) { return '<button type="button" class="' + (l === lang ? 'on' : '') + '" data-act="w-lang" data-lang="' + l + '">' + esc(I18N[l].lang_name) + (l === lang ? ic('check') : '') + '</button>'; }).join('') + '</div>' : '');
     var inp = $('w-code'); if (inp) inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); welcomeGoogle(); } });

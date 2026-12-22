@@ -1,7 +1,12 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.9.6';
-window.APP_DATE = '2026-12-22T00:09Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.9.7';
+window.APP_DATE = '2026-12-22T00:21Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.9.7', date: '2026-12-22', items: {
+    zh: ['登入页更干净：拿掉 logo 后面的圆圈线条。'],
+    en: ['A cleaner sign-in page: the ring lines behind the logo are gone.'],
+    ms: ['Halaman log masuk lebih kemas: garisan bulatan di belakang logo dibuang.']
+  } },
   { v: '1.9.6', date: '2026-12-22', items: {
     zh: ['新的登入页：没登入时一打开就看到，可以用 Google 登入、输入邀请码，或先不登入。右上角可以换语言。', '「加到主画面」的教学：iPhone 和 Android 各三步，在登入页和设定里都找得到。', '分享这个 App：多了「分享」按钮，直接开手机的分享选单；QR code 放到中间。', '设定里的说明改短了。'],
     en: ['A new sign-in page: it shows when the app opens signed out, with Google, an invitation code, or carrying on without signing in. Change the language at the top right.', 'A guide to Add to Home Screen: three steps each for iPhone and Android, on the sign-in page and in Settings.', 'Share this app: a Share button opens the phone\'s own share menu, and the QR code is centred.', 'Shorter explanations in Settings.'],
