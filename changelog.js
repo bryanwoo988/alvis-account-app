@@ -1,8 +1,13 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history.
    at = the moment the version was published (UTC); the app shows it on the phone's own clock. 1.0.0 and 1.1.0 came before this record and have a date only. */
-window.APP_VERSION = '1.11.1';
-window.APP_DATE = '2026-12-22T05:30Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.11.2';
+window.APP_DATE = '2026-12-22T05:54Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.11.2', date: '2026-12-22', at: '2026-12-22T05:54Z', items: {
+    zh: ['手机上的底部选单换了新样子：浮在画面上的圆角长条，半透明，现在开着的那一格有底色。'],
+    en: ['A new look for the bottom menu on phones: a rounded bar that floats over the page, see-through like frosted glass, with the open tab in a soft filled shape.'],
+    ms: ['Rupa baharu untuk menu bawah pada telefon: bar bulat yang terapung di atas halaman, lut sinar seperti kaca kabur, dengan tab yang dibuka dalam bentuk berisi lembut.']
+  } },
   { v: '1.11.1', date: '2026-12-22', at: '2026-12-22T05:30Z', items: {
     zh: ['修好：在 iPhone 上连按底部选单或按钮，画面不再放大。', '修好：在 iPhone 上点搜索、筛选、图表的时间段和日期这些格子，画面不再放大。这些格子在手机上的字大了一点。两只手指放大照旧可以用。', '版本记录：每一版写上更新的时间。'],
     en: ['Fixed: on an iPhone, tapping the bottom menu or a button twice quickly no longer zooms the screen.', 'Fixed: on an iPhone, tapping the search box, the filters, or the chart period and dates no longer zooms the screen. Their letters are a little bigger on phones. Zooming with two fingers still works.', 'Version history: each version now shows the time it came out.'],
