@@ -1,0 +1,55 @@
+/* A stand-in for cloud.js, for looking at the signed-in screens in a real browser without a Google account.
+   Nothing here talks to any server: a made-up person owns two made-up companies kept in this page's memory, and was
+   invited to a third. Never part of the app itself: it is only put in a preview folder next to a copy of the app. */
+(function () {
+  var K = window.AcctCore, heard = [], uid = 'demoUser1', B2 = uid + '~beta0001', B3 = uid + '~gamma002', J = 'otherOwner9';
+  function emit() { heard.slice().forEach(function (f) { try { f(); } catch (e) { console.error(e); } }); }
+  var q = new URLSearchParams(location.search);
+  try { if (q.get('sb')) localStorage.setItem('acct.book', q.get('sb')); } catch (e) { /* private mode */ }
+  var demo = K.demoData(undefined, (function () { try { return localStorage.getItem('acct.lang') || 'en'; } catch (e) { return 'en'; } })());
+  ['projects', 'parties', 'docs', 'pays'].forEach(function (c) { demo[c].forEach(function (o) { delete o.demo; Object.keys(o).forEach(function (k) { if (typeof o[k] === 'string') o[k] = o[k].replace(/^（示范）|^\(Sample\) |^\(Contoh\) /, ''); }); }); });
+  var t = K.todayISO(), d = function (n) { return K.addDays(t, n); }, st = { createdAt: Date.now() - 5 * 86400000, updatedAt: Date.now() - 5 * 86400000 };
+  function P(o) { return Object.assign({}, st, o); }
+  var data = {};
+  data[uid] = { projects: demo.projects, parties: demo.parties, docs: demo.docs, pays: demo.pays, log: [], rems: [], quotes: [],
+    settings: { company: 'Kawan Build Sdn Bhd', currency: 'RM', groups: [{ id: 'gA', name: 'Boss Tan' }] } };
+  data[B2] = { projects: [P({ id: 'bp1', name: 'Kedai Baru Taman Maju', client: 'Maju Jaya Sdn Bhd', contract: 115000, startDate: d(-60), retPct: 10, retCapPct: 5, cpcDate: '', dlpMonths: 6, halfAtCpc: true, termDays: 30, sharePct: 5, note: '' })],
+    parties: [P({ id: 'bv1', name: 'Ah Seng Hardware', kind: 'supplier', phone: '', termDays: 30, note: '' })],
+    docs: [P({ id: 'bc1', type: 'claim', projectId: 'bp1', partyId: '', date: d(-45), ref: 'Claim 1', desc: '', amount: 34500, retention: 3450, dueDate: d(-15) }),
+      P({ id: 'bb1', type: 'bill', projectId: 'bp1', partyId: 'bv1', date: d(-20), ref: 'INV-204', desc: '', amount: 8200, retention: 0, dueDate: d(3), cat: 'material' })],
+    pays: [], log: [], rems: [{ id: 'br1', title: 'Renew trading licence', projectId: '', date: d(0), repeat: 'once', note: '' }], quotes: [],
+    settings: { company: 'Beta Trading', currency: 'RM', notify: {} } };
+  data[B3] = { projects: [], parties: [], docs: [], pays: [], log: [], rems: [], quotes: [], settings: { company: 'Gamma Renovation', currency: 'RM', hidden: true } };
+  data[J] = { projects: [P({ id: 'jp1', name: 'Bangsar Office Fit-out', client: 'Maju Holdings', contract: 260000, startDate: d(-90), retPct: 10, retCapPct: 5, cpcDate: '', dlpMonths: 6, halfAtCpc: true, termDays: 30 })], parties: [],
+    docs: [P({ id: 'jc1', type: 'claim', projectId: 'jp1', partyId: '', date: d(-30), ref: 'Claim 2', desc: '', amount: 52000, retention: 5200, dueDate: d(0) })], pays: [], log: [], rems: [], quotes: [], settings: { company: 'Maju Holdings', currency: 'RM' } };
+  var stores = {};
+  function list() {
+    var mine = function (id, first, created) { var s = data[id].settings; return { id: id, mine: true, first: first, name: s.company || '', codes: {}, viewers: id === uid ? [{ uid: 'v1', name: 'Tan Wei Ming', email: 'tan@example.com', joined: Date.now() - 86400000, groups: ['gA'], costs: false }] : [], v2: true, hidden: !first && s.hidden === true, created: created, settings: s }; };
+    return [mine(uid, true, 1), mine(B2, false, 2), mine(B3, false, 3), { id: J, mine: false, name: 'Maju Holdings', lim: { groups: ['g'], costs: false } }];
+  }
+  function openStore(bookId) {
+    var D = data[bookId], cb = null, cs = null, ro = bookId === J;
+    var s = { cloud: true, strict: true, ro: ro, bookId: bookId,
+      lim: function () { return { known: true, groups: 1, costs: false }; },
+      start: function (onData, onSettings) { cb = onData; cs = onSettings; setTimeout(function () { if (!cb) return; ['projects', 'parties', 'docs', 'pays', 'log', 'rems', 'quotes'].forEach(function (c) { cb(c, (ro && (c === 'rems' || c === 'quotes' || c === 'parties') ? [] : D[c]).slice(), true); }); cs(Object.assign({}, D.settings)); }, 30); },
+      stop: function () { cb = null; cs = null; }, gone: function () { return false; }, canFold: function () { return true; },
+      commit: function (ops) { if (ro) return Promise.reject({ code: 'permission-denied' });
+        ops.forEach(function (op) { var c = op.c, l = D[c] || (D[c] = []); if (op.t === 'put') { var i = l.findIndex(function (x) { return x.id === op.o.id; }); if (i >= 0) l[i] = op.o; else l.push(op.o); } else if (op.t === 'del') D[c] = l.filter(function (x) { return x.id !== op.id; }); });
+        var seen = {}; ops.forEach(function (op) { if (!seen[op.c] && cb) { seen[op.c] = 1; cb(op.c, D[op.c].slice(), true); } }); return Promise.resolve(); },
+      put: function (c, o) { return s.commit([{ t: 'put', c: c, o: o }]); }, del: function (c, id) { return s.commit([{ t: 'del', c: c, id: id }]); },
+      setSettings: function (x) { D.settings = x; if (cs) cs(Object.assign({}, x)); setTimeout(emit, 0); return Promise.resolve(); } };
+    return (stores[bookId] = s);
+  }
+  window.AcctCloud = {
+    on: true, init: function () { setTimeout(emit, 0); return Promise.resolve(true); }, listen: function (f) { heard.push(f); },
+    known: function () { return true; }, booksKnown: function () { return true; }, error: function () { return null; },
+    user: function () { return { uid: uid, photo: '', name: 'Alvis Lim', email: 'alvis.lim@example.com' }; },
+    books: list, multi: function () { return true; },
+    createBook: function (name) { var id = uid + '~new' + Date.now().toString(36).slice(-5); data[id] = { projects: [], parties: [], docs: [], pays: [], log: [], rems: [], quotes: [], settings: { company: name, currency: 'RM' } }; var l = list; list = function () { var x = l(); x.splice(3, 0, { id: id, mine: true, first: false, name: data[id].settings.company, codes: {}, viewers: [], v2: true, hidden: false, created: 9, settings: data[id].settings }); return x; }; window.AcctCloud.books = list; return Promise.resolve(id); },
+    peek: function (id) { var D = data[id]; return new Promise(function (ok) { setTimeout(function () { ok({ projects: D.projects, parties: D.parties, docs: D.docs, pays: D.pays, rems: D.rems, quotes: D.quotes, settings: D.settings }); }, 150); }); },
+    push: { state: function () { return 'off'; }, start: function () {}, enable: function () { return Promise.resolve('off'); }, disable: function () { return Promise.resolve('off'); }, lang: function () {} },
+    signIn: function () { return Promise.resolve(true); }, signOut: function () { return Promise.resolve(); }, createOwn: function () { return Promise.resolve(uid); },
+    groupCode: function () { return Promise.resolve('ABC234'); }, dropGroup: function () { return Promise.resolve(); }, join: function () { return Promise.reject({ code: 'bad-code' }); }, drop: function () { return Promise.resolve(); }, setCosts: function () { return Promise.resolve(); },
+    openStore: openStore, okCode: function (c) { return /^[A-Z0-9]{6,12}$/.test(c || ''); }
+  };
+})();

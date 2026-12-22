@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><title>Several companies: screens</title>
+<meta name="robots" content="noindex">
+<style>body{margin:6px;background:#ddd;font:12px monospace}.f{display:inline-block;vertical-align:top;margin-right:3px}iframe{border:2px solid #c00;display:block;background:#fff}</style>
+<div id="row"></div><div id="out">loading</div>
+<script>
+/* Up to 4 phone-wide copies of the app (with the stand-in for the cloud) side by side, each walked to one screen.
+   ?steps=overview,account,add,second,tucked,viewer,project&lang=zh&theme=light&w=360&h=780 */
+(async function () {
+  var q = new URLSearchParams(location.search), w = +q.get('w') || 360, h = +q.get('h') || 780, steps = (q.get('steps') || 'overview,account,add,second').split(',').slice(0, 4);
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); }, out = document.getElementById('out'), uid = 'demoUser1', B2 = uid + '~beta0001', J = 'otherOwner9';
+  localStorage.setItem('acct.lang', q.get('lang') || 'zh'); localStorage.setItem('acct.theme', JSON.stringify({ mode: q.get('theme') || 'light', l: 'classic', d: 'midnight' })); localStorage.setItem('acct.welcome', 'done');
+  await sleep(+q.get('wait') || 6000);
+  var res = [];
+  for (var i = 0; i < steps.length; i++) {
+    var s = steps[i], box = document.createElement('div'); box.className = 'f'; var f = document.createElement('iframe'); f.width = w; f.height = h; box.appendChild(f); var cap = document.createElement('div'); box.appendChild(cap); document.getElementById('row').appendChild(box);
+    var book = s === 'second' || s === 'second-account' || s === 'project' ? B2 : s === 'viewer' ? J : uid;
+    await new Promise(function (r) { f.onload = r; f.src = './?sb=' + encodeURIComponent(book) + '&t=' + Date.now() + '#overview'; });
+    var d = f.contentDocument, W = f.contentWindow, click = function (sel) { var e = d.querySelector(sel); if (e) e.dispatchEvent(new W.MouseEvent('click', { bubbles: true, cancelable: true })); return !!e; };
+    for (var k = 0; k < 60 && !(d.querySelector('#main .card') || d.querySelector('#main .hero')); k++) await sleep(100);
+    await sleep(500);
+    if (s === 'account' || s === 'add' || s === 'tucked' || s === 'second-account') { click('[data-act="settings"]'); await sleep(200); click('[data-act="account"]'); await sleep(900); }
+    if (s === 'add') { click('[data-act="bk-add"]'); await sleep(300); var n = d.getElementById('f-bname'); if (n) { n.value = ''; } }
+    if (s === 'tucked') { click('[data-act="bk-tucked"]'); await sleep(300); }
+    if (s === 'second-account') { var sb = d.getElementById('sheet-body'); if (sb) sb.scrollTop = 99999; var sc = d.querySelector('.sheet'); if (sc) sc.scrollTop = 99999; }
+    if (s === 'project') { W.location.hash = 'p-bp1'; await sleep(400); }
+    var over = d.documentElement.scrollWidth - d.documentElement.clientWidth, sheet = d.getElementById('sheet-body'), so = sheet ? sheet.scrollWidth - sheet.clientWidth : 0;
+    cap.textContent = s + ' wider by ' + over + '/' + so + ' app ' + (W.APP_VERSION || '?'); res.push(over > 0 || so > 0 ? 1 : 0);
+  }
+  out.textContent = 'ALL ' + steps.length + ' FRAMES READY too wide ' + res.reduce(function (a, b) { return a + b; }, 0);
+})();
+</script>
