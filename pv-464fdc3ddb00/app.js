@@ -1420,7 +1420,7 @@
     var cl = see('claims'), pf = RO ? roProfit(p) : s.profit, ks = [];
     if (seeCosts()) ks.push(kv('k_cost', s.cost), kv('k_owe', s.payable, s.payable > 0.004 ? 'neg' : ''));
     if (pf !== null) ks.push(kv('k_profit', pf, pf >= 0 ? 'pos' : 'neg'));   // an invited person: only with profit switched on
-    return '<div class="card pcard" role="button" tabindex="0" data-act="open-project" data-id="' + esc(p.id) + '"><div class="top"><div class="name">' + esc(p.name) + '</div>' + projStatusChip(s.status) + '</div>' + (sub ? '<div class="client">' + sub + '</div>' : '') +
+    return '<div class="card pcard" role="button" tabindex="0" data-act="open-project" data-id="' + esc(p.id) + '"><div class="name">' + esc(p.name) + '</div><div class="client">' + projStatusChip(s.status) + (sub ? '<span>' + sub + '</span>' : '') + '</div>' +
       (cl ? '<div class="pc-mid"><div><span class="pc-pct num">' + s.claimedPct.toFixed(0) + '<small>%</small></span><span class="pc-cap">' + h('lg_claimed') + '</span></div><div class="pc-con"><span>' + h('lg_contract_sum') + '</span><b class="num">' + money(s.contract) + '</b></div></div>' +
       progress(s) + '<div class="bar-legend"><span><i class="key got"></i>' + h('lg_got') + ' <b>' + K.fmtNum(s.received) + '</b></span><span><i class="key wait"></i>' + h('lg_wait') + ' <b>' + K.fmtNum(Math.max(0, s.claimed - (s.received - s.otherIn))) + '</b></span></div>'
         : '<div class="pc-mid"><div class="pc-con"><span>' + h('lg_contract_sum') + '</span><b class="num">' + money(s.contract) + '</b></div></div>') +

@@ -904,3 +904,6 @@ main > .gsec, #p-res > .gsec { margin-top: 18px; }
 }
 @media (max-width: 899px) and (min-width: 600px) { html:not(.ro) .nav { left: 50%; right: auto; width: 520px; margin-left: -294px; } .fab, .fab.away { right: auto; left: 50%; margin-left: 234px; } }
 @media (max-width: 899px) { html:has(#fab[hidden]) .nav { left: 12px; right: 12px; } }
+/* the status sits at the start of the client line, so a long name keeps the card's full width */
+.pcard > .client { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; }
+.pcard > .client .chip { flex: none; }
