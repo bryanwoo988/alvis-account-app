@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Narrow-screen check</title>
+<style>
+  body { margin: 0; padding: 10px; font: 13px/1.4 system-ui, sans-serif; background: #ddd; color: #111; }
+  #bar { margin-bottom: 8px; }
+  #bar a { margin-right: 10px; }
+  iframe { border: 0; background: #fff; display: block; box-shadow: 0 0 0 2px #c00; }
+  #out { white-space: pre-wrap; margin-top: 10px; font-family: ui-monospace, monospace; font-size: 12px; }
+  .bad { color: #b00000; font-weight: 700; } .ok { color: #006b2d; font-weight: 700; }
+</style>
+</head>
+<body>
+<!-- A testing aid, not part of the app: it shows the app in a frame as narrow as a small phone and lists anything
+     that sticks out past the frame's right or left edge. Open with ?w=360 or ?w=412. -->
+<div id="bar"><b>Narrow-screen check</b> <span id="wlab"></span> · <a href="?w=360">360</a><a href="?w=412">412</a><a href="?w=320">320</a></div>
+<iframe id="f" title="app"></iframe>
+<div id="out">measuring…</div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), w = Math.max(280, Math.min(480, parseInt(q.get('w'), 10) || 360)), hh = Math.max(500, Math.min(900, parseInt(q.get('h'), 10) || 720));
+  var f = document.getElementById('f'), out = document.getElementById('out'), TEST_CO = 'Width Test Sdn Bhd';
+  document.getElementById('wlab').textContent = w + ' px wide';
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  /* Test books, only ever written over nothing, over the app's own sample books or over an earlier copy of themselves:
+     a browser that holds somebody's real books, or was ever signed in, is left alone. */
+  function seed(groups) {
+    var old = null; try { old = JSON.parse(localStorage.getItem('acct.books.v1')); } catch (e) { old = null; }
+    var co = old && old.settings ? old.settings.company : '', realRows = old ? ['projects', 'parties', 'docs', 'pays'].some(function (c) { return (old[c] || []).some(function (x) { return !x.demo; }); }) : false;
+    if (localStorage.getItem('acct.signedin') || localStorage.getItem('acct.book')) return 'not seeded: this browser was signed in';
+    if (old && co !== TEST_CO && realRows && !/^Sample Trading/.test(co || '')) return 'not seeded: this browser holds real books';
+    if (old && co !== TEST_CO && realRows && !(old.projects || []).every(function (x) { return x.demo || /^\(Sample\)/.test(x.name || ''); })) return 'not seeded: this browser holds real books';
+    var t = Date.now() - 2 * 3600e3, n = 0, R = function (o) { o.createdAt = t; o.updatedAt = t; return o; };
+    var P = function (o) { return R(Object.assign({ client: '', startDate: '2026-11-01', cpcDate: '', retPct: 10, retCapPct: 5, dlpMonths: 6, halfAtCpc: true, termDays: 14, sharePct: 10, note: '' }, o)); };
+    var C = function (id, pid, date, amount, ret) { return R({ id: id, type: 'claim', projectId: pid, partyId: '', date: date, ref: 'Claim ' + (++n), desc: '', amount: amount, retention: ret, dueDate: '2026-12-01' }); };
+    var IN = function (id, pid, doc, date, amount) { return R({ id: id, dir: 'in', kind: 'claim', docId: doc, projectId: pid, partyId: '', cat: '', amount: amount, date: date, note: '' }); };
+    var long = 'Cadangan membina dan menyiapkan sebuah bangunan pejabat tiga tingkat di atas Lot 12345';
+    var books = {
+      projects: [P({ id: 'wt1', name: 'TNB F2', client: 'Seri Maju Development Sdn Bhd', contract: 115000, cpcDate: '2026-12-10' }), P({ id: 'wt2', name: long, client: 'Perbadanan Kemajuan Negeri Selangor (PKNS)', contract: 12345678.9, retCapPct: 5 }), P({ id: 'wt3', name: 'Supercalifragilisticexpialidocious-Unbreakable_Project_Name_2026', client: 'A', contract: 0 })],
+      parties: [R({ id: 'wv1', name: 'Syarikat Pembekal Bahan Binaan dan Kejuruteraan Utara Sdn Bhd', kind: 'supplier', phone: '012-345 6789', note: '' }), R({ id: 'wv2', name: 'Ah Seng', kind: 'contractor', phone: '', note: '' })],
+      docs: [C('wd1', 'wt1', '2026-11-10', 34500, 0), C('wd2', 'wt1', '2026-11-20', 34500, 0), C('wd3', 'wt1', '2026-12-05', 46000, 0),
+        C('wd4', 'wt2', '2026-11-15', 3456789.12, 345678.91), C('wd5', 'wt2', '2026-12-01', 2345678.9, 234567.89),
+        R({ id: 'wb1', type: 'bill', projectId: 'wt2', partyId: 'wv1', date: '2026-11-18', ref: 'INV-2026-000123456', desc: 'Besi tetulang, simen, pasir dan batu baur untuk kerja asas', amount: 1234567.89, retention: 0, dueDate: '2026-12-02', cat: 'material' }),
+        R({ id: 'wb2', type: 'bill', projectId: 'wt1', partyId: 'wv2', date: '2026-11-22', ref: 'AS-09', desc: '', amount: 18000, retention: 0, dueDate: '2026-12-06', cat: 'contractor' })],
+      pays: [IN('wy1', 'wt1', 'wd1', '2026-11-25', 34500), IN('wy2', 'wt1', 'wd2', '2026-12-01', 34500), IN('wy3', 'wt1', 'wd3', '2026-12-15', 13800), IN('wy4', 'wt2', 'wd4', '2026-12-10', 3111110.21),
+        R({ id: 'wo1', dir: 'out', kind: 'bill', docId: 'wb1', projectId: 'wt2', partyId: 'wv1', cat: 'material', amount: 1000000, date: '2026-12-03', note: '' })],
+      log: [], rems: [R({ id: 'wr1', title: 'Minta bayaran Claim 3 daripada Seri Maju Development Sdn Bhd', date: '2026-12-20', projectId: 'wt1', repeat: 'month', note: '' })],
+      settings: { company: TEST_CO, currency: 'RM', triggerAmount: 30000 }
+    };
+    books.quotes = [];
+    if (groups) {   /* groups, tenders, and history lines of edits that took in later edits */
+      var day = function (n) { var d = new Date(Date.now() + n * 86400e3); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+      books.settings.groups = [{ id: 'wg1', name: 'Boss Tan' }, { id: 'wg2', name: 'Dato Lim Holdings Sdn Bhd' }];
+      books.projects[0].groupId = 'wg1'; books.projects[1].groupId = 'wg2';
+      books.projects.push(P({ id: 'wt4', name: 'Shop lot renovation', client: 'Boss Tan', contract: 68000, groupId: 'wg1' }));
+      books.docs.push(C('wd6', 'wt4', '2026-12-12', 20400, 2040));
+      var Q = function (o) { return R(Object.assign({ client: '', sentDate: day(-9), status: 'open', note: '' }, o)); };
+      books.quotes = [Q({ id: 'wq1', name: 'Kedai Baru Taman Maju', client: 'Maju Jaya Sdn Bhd', amount: 115000, date: day(-1) }),
+        Q({ id: 'wq2', name: 'Cadangan menaik taraf dewan serbaguna dan kerja-kerja berkaitan', client: 'Majlis Perbandaran', amount: 2345678.9, date: day(6) }),
+        Q({ id: 'wq3', name: 'Office fit-out', client: 'Boss Tan', amount: 45000, date: day(-20), status: 'lost' }),
+        Q({ id: 'wq4', name: 'Shop lot renovation', client: 'Boss Tan', amount: 68000, date: day(-30), status: 'won', projectId: 'wt4' })];
+      var now = Date.now(), d1 = books.docs[0], y1 = books.pays[0];
+      books.log = [
+        { id: 'wl1', act: 'edit', coll: 'docs', rid: 'wd1', kind: 'claim', snap: d1, names: { project: 'TNB F2' }, ch: [{ f: 'amount', a: 30000, b: 34500 }, { f: 'date', a: '2026-11-08', b: '2026-11-10' }], was: { amount: 30000, date: '2026-11-08' }, wn: {}, n: 3, at: now - 50 * 60e3, uat: now - 44 * 60e3, by: '' },
+        { id: 'wl2', act: 'edit', coll: 'pays', rid: 'wy1', kind: 'receive', snap: y1, names: { project: 'TNB F2', doc: 'Claim 1' }, ch: [], was: { amount: 34500 }, wn: {}, n: 2, at: now - 30 * 60e3, uat: now - 28 * 60e3, by: '' },
+        { id: 'wl3', act: 'edit', coll: 'docs', rid: 'wd2', kind: 'claim', snap: books.docs[1], names: { project: 'TNB F2' }, ch: [{ f: 'amount', a: 34000, b: 34500 }], was: { amount: 34000 }, wn: {}, n: 1, at: now - 20 * 60e3, by: '' },
+        { id: 'wl4', act: 'del', coll: 'pays', rid: 'wgone', kind: 'pay', snap: { id: 'wgone', dir: 'out', kind: 'other', projectId: 'wt1', partyId: 'wv2', amount: 500, date: '2026-12-01', cat: 'contractor' }, names: { project: 'TNB F2', party: 'Ah Seng' }, at: now - 15 * 60e3, by: '' }];
+    }
+    localStorage.setItem('acct.books.v1', JSON.stringify(books)); localStorage.setItem('acct.welcome', 'done');
+    return 'seeded test books' + (groups ? ' with groups and tenders' : '');
+  }
+  /* for pictures: ?bare=1 shows the frame alone, ?quiet=1 keeps the frame out of the accessibility tree, ?theme=light|dark sets the look,
+     and a stop may end in @N to scroll the screen (or the open sheet) down by N */
+  var bare = !!q.get('bare'), stopAt = (q.get('stop') || '').split('@'), scrollTo = parseInt(stopAt[1], 10) || 0;
+  if (bare) { document.body.style.padding = '2px'; document.getElementById('bar').style.display = 'none'; out.style.cssText = 'margin:2px 0 0;font-size:11px;white-space:nowrap;overflow:hidden'; }
+  if (q.get('quiet')) f.inert = true;
+  if (q.get('theme')) localStorage.setItem('acct.theme', JSON.stringify({ mode: q.get('theme'), l: 'classic', d: 'midnight' }));
+  var seedNote = q.get('seed') === 'width-test' ? seed(false) : q.get('seed') === 'groups-test' ? seed(true) : '';
+  if (q.get('lang')) localStorage.setItem('acct.lang', q.get('lang'));
+
+  function name(e) { var c = typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).join('.') : ''; return e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + c; }
+  function scrolls(e, win) { for (var p = e.parentElement; p; p = p.parentElement) { var o = win.getComputedStyle(p).overflowX; if ((o === 'auto' || o === 'scroll') && p.scrollWidth > p.clientWidth) return true; } return false; }
+  function look() {
+    var d = f.contentDocument, win = f.contentWindow, vw = d.documentElement.clientWidth, sw = Math.max(d.documentElement.scrollWidth, d.body.scrollWidth), list = [], all = d.body.getElementsByTagName('*');
+    for (var i = 0; i < all.length; i++) {
+      var e = all[i], r = e.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      if (r.right > vw + 0.5 || r.left < -0.5) { if (win.getComputedStyle(e).visibility === 'hidden' || scrolls(e, win)) continue; list.push(name(e) + ' ' + Math.round(r.left) + '..' + Math.round(r.right) + ' "' + (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 32) + '"'); }
+    }
+    /* also: text cut off inside a box that hides what does not fit, one level only (a figure or a button label nobody can read) */
+    return { vw: vw, sw: sw, list: list, ver: win.APP_VERSION || '?', lang: d.documentElement.lang || '', route: win.location.hash || '(home)' };
+  }
+  function fit() { var d = f.contentDocument; if (d && d.documentElement) { var bar = f.offsetWidth - d.documentElement.clientWidth; if (bar > 0 && bar < 30) f.style.width = (w + bar) + 'px'; } }
+  function load(hash) { return new Promise(function (res) { f.onload = function () { setTimeout(function () { fit(); setTimeout(res, 500); }, 700); }; f.src = './?t=' + Date.now() + (hash || ''); }); }
+
+  if (!q.get('tour')) {
+    f.style.width = w + 'px'; f.style.height = hh + 'px';
+    load(location.hash || '').then(function () {
+      setInterval(function () { fit(); var m = look(), good = m.sw <= m.vw && !m.list.length;
+        out.innerHTML = (seedNote ? esc(seedNote) + '\n' : '') + '<span class="' + (good ? 'ok' : 'bad') + '">' + (good ? 'FITS' : 'TOO WIDE') + '</span>  app ' + m.ver + '  lang ' + m.lang + '  screen ' + m.vw + '  page ' + m.sw + '  sticking out: ' + m.list.length + '  route ' + esc(m.route) + '\n' + m.list.slice(0, 14).map(esc).join('\n'); }, 800);
+    });
+    return;
+  }
+
+  /* The tour: every screen and every sheet, in each language, measured one after the other. ?stop=<lang>:<step> halts there for a picture. */
+  f.style.width = w + 'px'; f.style.height = hh + 'px'; f.setAttribute('aria-hidden', 'true');
+  var res = [], stop = stopAt[0], halted = false, langs = q.get('lang') ? [q.get('lang')] : ['en', 'ms', 'zh'];
+  function D() { return f.contentDocument; }
+  function mark(lang, step) { if (halted) return; fit(); var m = look(); res.push({ n: lang + ':' + step, m: m }); if (stop === lang + ':' + step) halted = true; }
+  async function nav(h) { if (halted) return; f.contentWindow.location.hash = h; await wait(450); }
+  async function tap(sel) { if (halted) return false; var e = typeof sel === 'string' ? D().querySelector(sel) : sel; if (!e) return false; e.click(); await wait(450); return true; }
+  async function shut() { if (halted) return; for (var i = 0; i < 3; i++) { var b = D().querySelector('[data-act="sheet-close"]'); if (!b) break; b.click(); await wait(320); } }
+  async function sheet(lang, step, sel) { if (await tap(sel)) { mark(lang, step); var b = D().querySelector('.sheet-body'); if (b && !halted) { b.scrollTop = b.scrollHeight; await wait(120); mark(lang, step + '/end'); } await shut(); } else if (!halted) res.push({ n: lang + ':' + step, missing: true }); }
+  async function run() {
+    for (var li = 0; li < langs.length && !halted; li++) {
+      var lang = langs[li]; localStorage.setItem('acct.lang', lang); await load('');
+      var books = {}; try { books = JSON.parse(localStorage.getItem('acct.books.v1')) || {}; } catch (e) { books = {}; }
+      mark(lang, 'overview');
+      await sheet(lang, 'settings', '[data-act="settings"]');
+      await sheet(lang, 'add-menu', '#fab');
+      var tabs = ['projects', 'retention', 'reminders'];
+      for (var i = 0; i < tabs.length; i++) { await nav(tabs[i]); mark(lang, tabs[i]); }
+      await sheet(lang, 'new-rem', '[data-act="new-rem"]');
+      var ps = books.projects || [];
+      for (i = 0; i < ps.length && i < 4; i++) {
+        var k = 'p' + (i + 1); await nav('p-' + ps[i].id); mark(lang, k);
+        await sheet(lang, k + '/edit-project', '[data-act="edit-project"]');
+        await sheet(lang, k + '/new-claim', '[data-act="new-claim"]');
+        await sheet(lang, k + '/edit-claim', '[data-act="edit-claim"]');
+        await sheet(lang, k + '/new-bill', 'main [data-act="new-bill"]');
+        await sheet(lang, k + '/edit-bill', '[data-act="edit-bill"]');
+        var rows = D().querySelectorAll('main .row[data-act]'), seen = {};
+        for (var r = 0; r < rows.length; r++) { var a = rows[r].getAttribute('data-act'); if (seen[a] || /^(edit-claim|edit-bill|open-|ledger-tab)/.test(a)) continue; seen[a] = 1; await sheet(lang, k + '/' + a, 'main .row[data-act="' + a + '"]'); }
+      }
+      await nav('ledger'); var lt = ['cash', 'claim', 'bill', 'log'];
+      for (i = 0; i < lt.length; i++) { await tap('[data-act="ledger-tab"][data-v="' + lt[i] + '"]'); mark(lang, 'ledger-' + lt[i]); var row = D().querySelector('main .row[data-act]'); if (row) await sheet(lang, 'ledger-' + lt[i] + '/row', row); }
+      await nav('parties'); mark(lang, 'parties'); await sheet(lang, 'new-party', '[data-act="new-party"]');
+      var vs = books.parties || [];
+      for (i = 0; i < vs.length && i < 3; i++) { await nav('v-' + vs[i].id); mark(lang, 'v' + (i + 1)); await sheet(lang, 'v' + (i + 1) + '/edit-party', '[data-act="edit-party"]'); }
+      /* groups, tenders, and the boss's view (only where this version has them) */
+      await nav('projects');
+      if (D().querySelector('[data-act="new-tender"]')) {
+        await sheet(lang, 'new-group', '[data-act="new-group"]');
+        await sheet(lang, 'new-tender', '[data-act="new-tender"]');
+        var gs = D().querySelectorAll('[data-act="group"]'), ts = D().querySelectorAll('[data-act="edit-tender"]');
+        for (i = 0; i < gs.length && i < 2; i++) await sheet(lang, 'group' + (i + 1), D().querySelectorAll('[data-act="group"]')[i]);
+        for (i = 0; i < ts.length && i < 2; i++) await sheet(lang, 'tender' + (i + 1), D().querySelectorAll('[data-act="edit-tender"]')[i]);
+        if (await tap('[data-act="tender-old"]')) { mark(lang, 'tenders-old'); var od = D().querySelectorAll('[data-act="edit-tender"]'); if (od.length) await sheet(lang, 'tender-old-row', od[od.length - 1]); }
+        if (!halted && D().querySelector('[data-act="edit-tender"]')) { await tap('[data-act="edit-tender"]'); if (await tap('[data-act="tender-won"]')) mark(lang, 'tender-won'); await shut(); }
+        if (!halted && D().querySelector('[data-act="group"]')) {
+          await tap('[data-act="group"]');
+          if (await tap('[data-act="pv-start"]')) {
+            mark(lang, 'pv-overview');
+            var pvt = ['projects', 'retention', 'ledger', 'parties']; for (i = 0; i < pvt.length; i++) { await nav(pvt[i]); mark(lang, 'pv-' + pvt[i]); }
+            await nav('projects'); var pr = D().querySelector('main [data-act="open-project"]'); if (pr && await tap(pr)) { mark(lang, 'pv-project'); await sheet(lang, 'pv-project/row', 'main .row[data-act]'); }
+            await nav('ledger'); for (i = 0; i < lt.length; i++) { if (await tap('[data-act="ledger-tab"][data-v="' + lt[i] + '"]')) { mark(lang, 'pv-ledger-' + lt[i]); var pvr = D().querySelector('main .row[data-act]'); if (pvr) await sheet(lang, 'pv-ledger-' + lt[i] + '/row', pvr); } }
+            await sheet(lang, 'pv-settings', '[data-act="settings"]');
+            if (await tap('[data-act="pv-costs"]')) { mark(lang, 'pvc-here'); await nav('overview'); mark(lang, 'pvc-overview'); await nav('ledger'); for (i = 0; i < lt.length; i++) if (await tap('[data-act="ledger-tab"][data-v="' + lt[i] + '"]')) mark(lang, 'pvc-ledger-' + lt[i]); await nav('parties'); mark(lang, 'pvc-parties'); }
+            await tap('[data-act="pv-end"]');
+          } else await shut();
+        }
+      }
+    }
+    var bad = res.filter(function (x) { return x.m && (x.m.sw > x.m.vw || x.m.list.length); }), miss = res.filter(function (x) { return x.missing; });
+    var head = (seedNote ? esc(seedNote) + '\n' : '') + '<span class="' + (bad.length ? 'bad' : 'ok') + '">' + (halted ? 'STOPPED at ' + esc(stop) : 'TOUR DONE') + '</span>  app ' + (res[0] && res[0].m ? res[0].m.ver : '?') + '  frame ' + w + '  screens checked ' + (res.length - miss.length) + '  too wide ' + bad.length + '  not found ' + miss.length;
+    out.innerHTML = head + '\n' + bad.slice(0, 40).map(function (x) { return esc(x.n + '  screen ' + x.m.vw + ' page ' + x.m.sw + '  ' + x.m.list.slice(0, 3).join(' | ')); }).join('\n') + (miss.length ? '\nnot found: ' + esc(miss.map(function (x) { return x.n; }).join(', ')) : '') + '\nchecked: ' + esc(res.filter(function (x) { return x.m; }).map(function (x) { return x.n; }).join(', '));
+    if (halted && !q.get('quiet')) f.removeAttribute('aria-hidden');
+    if (halted && scrollTo) { var sb = D().querySelector('#overlay:not([hidden]) .sheet-body'); if (sb) sb.scrollTop = scrollTo; else f.contentWindow.scrollTo(0, scrollTo); }
+    if (bare) out.textContent = (halted ? 'STOPPED ' : 'NOT REACHED ') + stop + (scrollTo ? ' @' + scrollTo : '') + '  app ' + (res[0] && res[0].m ? res[0].m.ver : '?');
+  }
+  run();
+})();
+</script>
+
+</body>
+</html>
