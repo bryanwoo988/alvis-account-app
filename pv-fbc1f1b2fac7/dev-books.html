@@ -38,6 +38,8 @@
     if (s === 'ppg') { var pg = d.getElementById('pg'); pg.value = q.get('pg') || 'gD'; pg.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(300); }
     if (s === 'ppst') { var ps = d.getElementById('pst'); ps.value = q.get('pst') || 'done'; ps.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(300); }
     if (s === 'ppn') { var pn = d.getElementById('pq'); pn.value = 'zzzz'; pn.dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(300); }
+    if (s === 'ppsh') { click('.gsec-s[data-act="g-share"][data-id="' + (q.get('gid') || 'gA') + '"]'); await sleep(700); }
+    if (s === 'ppgs') { click('.gsec-m[data-id="' + (q.get('gid') || 'gA') + '"]'); await sleep(600); var gb2 = d.getElementById('sheet-body'); if (gb2) gb2.scrollTop = +(q.get('sy') || 0); }
     if (/^pp/.test(s) && sy) { W.scrollTo(0, sy); await sleep(400); }
     if (s === 'projects' || s === 'gsheet') { W.location.hash = 'projects'; await sleep(400); }
     if (s === 'gsheet') { click('#main .gsec b'); await sleep(500); var gb = d.getElementById('sheet-body'); if (gb) gb.scrollTop = 99999; var gs = d.querySelector('.sheet'); if (gs) gs.scrollTop = 99999; }

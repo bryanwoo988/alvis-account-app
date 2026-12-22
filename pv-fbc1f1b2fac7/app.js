@@ -1205,12 +1205,11 @@
     var g = groups().filter(function (x) { return x.id === gid; })[0]; if (!g) return closeSheet();
     var own = ownBook(), code = groupCodeOf(gid), ppl = groupPeople(gid), x = '';
     x += '<div class="set-c"><div class="set-r set-in" id="w-f-gname"><label class="set-l" for="f-gname">' + h('g_name') + '</label><input id="f-gname" type="text" maxlength="40" value="' + esc(g.name) + '" autocomplete="off"></div></div>';
-    x += '<section class="set-g"><h3 class="set-h">' + h('g_projects_h') + '</h3>' + (S.projects.length ? '<div class="set-c">' + S.projects.slice().sort(projSort).map(function (p) {
+    var px = '<section class="set-g"><h3 class="set-h">' + h('g_projects_h') + '</h3>' + (S.projects.length ? '<div class="set-c">' + S.projects.slice().sort(projSort).map(function (p) {
       var on = inGroup(p, gid), also = projGroups(p).filter(function (x) { return x !== gid; }), other = also.length ? T(on ? 'g_also' : 'g_in_other', groupNames(also)) : (p.client || '');
       return '<button type="button" class="set-r tap gpick" role="switch" aria-checked="' + on + '" data-act="g-pick" data-id="' + esc(p.id) + '" data-g="' + esc(gid) + '"><span class="gck">' + ic('check') + '</span><span class="set-t"><b>' + esc(p.name) + '</b>' + (other ? '<span class="d">' + esc(other) + '</span>' : '') + '</span></button>';
     }).join('') + '</div>' : '<p class="set-n">' + h('g_no_projects') + '</p>') + '</section>';
     if (CLD) {
-      x += '<div class="menu pv-m"><button type="button" class="btn block" data-act="pv-start" data-id="' + esc(gid) + '" style="justify-content:center">' + ic('lock') + h('pv_btn') + '</button></div>';
       x += '<section class="set-g"><h3 class="set-h">' + h('g_invite_h') + '</h3>';
       if (!own) x += '<p class="set-n">' + h('g_need_signin') + '</p><div class="menu"><button type="button" class="btn block" data-act="account" style="justify-content:center">' + h('cl_account') + '</button></div>';
       else if (own.v2 === false) x += '<p class="set-n warn">' + h('g_not_open') + '</p>';
@@ -1227,7 +1226,9 @@
         }).join('') + '<p class="set-n">' + h('g_sw_note') + '</p>' : '<p class="set-n">' + h('cl_no_viewers') + '</p>');
       }
       x += '</section>';
+      x += '<div class="menu pv-m"><button type="button" class="btn block" data-act="pv-start" data-id="' + esc(gid) + '" style="justify-content:center">' + ic('lock') + h('pv_btn') + '</button></div>';
     }
+    x += px;   /* who is invited and what each sees come first, then the projects in the group */
     x += '<div class="menu"><button type="button" class="btn danger block" data-act="g-del" data-id="' + esc(gid) + '" style="justify-content:center">' + h('g_del') + '</button></div>';
     var rename = function () { var nm = val('f-gname'); if (nm && nm !== g.name) setGroups(groups().map(function (o) { return o.id === gid ? { id: o.id, name: nm.slice(0, 40) } : o; })); };
     openSheet({ type: 'group', ctx: gid, title: g.name, submitLabel: T('done'), body: x,
@@ -1281,6 +1282,21 @@
     var p; try { p = navigator.share({ text: text, url: url }); } catch (e) { p = Promise.reject(e); }
     Promise.resolve(p).catch(function (e) { if (!e || e.name !== 'AbortError') plain(); });   // AbortError: they closed the menu
     return true;
+  }
+  /* the share mark on a group: one small sheet with the code, to send as a link that fills it in, or as the code alone */
+  function gShareSheet(gid) {
+    var c = groupCodeOf(gid), name = groupName(gid); if (!c) return groupSheet(gid);
+    var x = '<div class="gshare"><span class="gshare-k">' + h('cl_code') + '</span><b class="codebox num">' + esc(c) + '</b><span class="gshare-d">' + h('cl_code_d') + '</span></div>' +
+      '<div class="gshare-b"><button type="button" class="btn primary block" data-act="cl-share" data-id="' + esc(gid) + '">' + ic('share') + h('cl_share') + '</button>' +
+      '<button type="button" class="btn block" data-act="cl-share-code" data-id="' + esc(gid) + '">' + ic('qr') + h('g_share_code') + '</button></div>';
+    openSheet({ type: 'gshare', ctx: gid, title: name, body: x });
+  }
+  function gShareCode(gid) {
+    var b = ownBook(), c = groupCodeOf(gid); if (!b || !c) return;
+    var text = T('g_code_text', b.name || appName(), c);
+    if (typeof navigator.share !== 'function') return copyText(c, 'share_copied');
+    var p; try { p = navigator.share({ text: text }); } catch (e) { p = Promise.reject(e); }
+    Promise.resolve(p).catch(function (e) { if (!e || e.name !== 'AbortError') copyText(c, 'share_copied'); });
   }
   function groupRefresh() { if (sheetState && sheetState.type === 'group') { var kept = keepFields(); groupSheet(sheetState.ctx); if (sheetState && sheetState.type === 'group') putFields(kept); } }
   function groupDelete(gid) {
@@ -1485,7 +1501,7 @@
       var own = ownBook();
       var head = function (id, name, n, extra, plain) {
         var f = !on && folded(id);
-        return '<div class="gsec' + (plain ? ' plain' : '') + (f ? ' folded' : '') + '" role="button" tabindex="0" data-act="g-fold" data-id="' + esc(id) + '" aria-expanded="' + !f + '"><span class="gsec-f">' + ic('chev') + '</span>' + (plain ? '' : '<span class="gsec-i">' + ic('users') + '</span>') + '<b>' + esc(name) + '</b>' + extra + '<span class="cnt">' + n + '</span>' + (plain ? '' : '<span class="gsec-sp"></span>' + (own && own.v2 === true ? '<button type="button" class="gsec-s" data-act="g-share" data-id="' + esc(id) + '" aria-label="' + h('g_share') + '" title="' + h('g_share') + '"' + (cloudBusy ? ' disabled' : '') + '>' + ic('share') + '</button>' : '') + '<button type="button" class="gsec-r" data-act="group" data-id="' + esc(id) + '">' + (groupPeople(id).length ? h('g_people_n', groupPeople(id).length) : (own ? h('g_invite') : h('g_open'))) + ic('chev') + '</button>') + '</div>';
+        return '<div class="gsec' + (plain ? ' plain' : '') + (f ? ' folded' : '') + '" role="button" tabindex="0" data-act="g-fold" data-id="' + esc(id) + '" aria-expanded="' + !f + '"><span class="gsec-f">' + ic('chev') + '</span>' + (plain ? '' : '<span class="gsec-i">' + ic('users') + '</span>') + '<b>' + esc(name) + '</b>' + extra + '<span class="cnt">' + n + '</span>' + (plain ? '' : '<span class="gsec-sp"></span>' + (own && own.v2 === true ? '<button type="button" class="gsec-s" data-act="g-share" data-id="' + esc(id) + '" aria-label="' + h('g_share') + '" title="' + h('g_share') + '"' + (cloudBusy ? ' disabled' : '') + '>' + ic('share') + '</button>' : '') + '<button type="button" class="gsec-s gsec-m" data-act="group" data-id="' + esc(id) + '" aria-label="' + h('g_manage', name) + '" title="' + h('g_manage', name) + '">' + ic('gear') + '</button>') + '</div>';
       };
       gs.forEach(function (g) {
         if (PF.g === '_none' || (PF.g && PF.g !== g.id)) return;
@@ -2825,10 +2841,11 @@
     /* the share mark on a group, on the Projects page: straight to the phone's share menu. A group with no code yet gets one first */
     'g-share': function (el) {
       var gid = el.dataset.id, own = ownBook(); if (!own || own.v2 !== true) return groupSheet(gid);
-      if (groupCodeOf(gid)) return groupShare(gid);
+      if (groupCodeOf(gid)) return gShareSheet(gid);
       if (cloudBusy) return;
-      busy('code', CLD.groupCode(gid)).then(function (code) { queueRender(); if (!groupShare(gid, code, true)) groupSheet(gid); }, function (e) { if (/permission/.test((e && e.code) || '')) toast(T('g_not_open'), true, 6000); else cloudFail(e); });
+      busy('code', CLD.groupCode(gid)).then(function () { queueRender(); gShareSheet(gid); }, function (e) { if (/permission/.test((e && e.code) || '')) toast(T('g_not_open'), true, 6000); else cloudFail(e); });
     },
+    'cl-share-code': function (el) { gShareCode(el.dataset.id); },
     'cl-newcode': function (el) { var gid = el.dataset.id; confirmSheet(T('cl_new_code'), T('cl_new_code_text'), T('cl_new_code'), function () { return CLD.groupCode(gid, true).then(function () { setTimeout(function () { groupSheet(gid); }, 50); }, function (e) { cloudFail(e); throw e; }); }, T('cl_new_code_done')); },
     'cl-remove': function (el) { var id = el.dataset.id, gid = el.dataset.g; confirmSheet(T('cl_remove'), T('cl_remove_text'), T('cl_remove'), function () { return CLD.drop(CLD.user().uid, id, gid).then(function () { setTimeout(function () { groupSheet(gid); }, 50); }, function (e) { cloudFail(e); throw e; }); }, T('cl_removed')); },
     group: function (el) { groupSheet(el.dataset.id); },
