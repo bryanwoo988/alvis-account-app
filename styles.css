@@ -700,6 +700,9 @@ html.dark .wbtn.g { background: #131314; border-color: #8e918f; color: #e3e3e3; 
 .card-head h2, .set-l, .set-t b { overflow-wrap: anywhere; }
 .pair { flex-wrap: wrap; gap: 8px 20px; }
 .pair > * { min-width: 0; }
+.filters-2 { flex-wrap: wrap; }   /* the project picker goes under the switch when both do not fit (History tab, Malay) */
+.filters-2 > .seg { min-width: 0; max-width: 100%; }
+.filters-2 select { flex: 1 1 130px; max-width: 100%; }
 .sheet { min-width: 0; }
 .sheet-body { overflow-x: hidden; }
 .sheet-body > * { max-width: 100%; }

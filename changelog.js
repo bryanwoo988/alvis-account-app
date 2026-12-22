@@ -1,7 +1,12 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.9.9';
-window.APP_DATE = '2026-12-22T02:26Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.9.10';
+window.APP_DATE = '2026-12-22T02:36Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.9.10', date: '2026-12-22', items: {
+    zh: ['修好：进出账的「修改记录」在窄的手机上，选 Project 的格子会超出右边。现在放不下就换到下一行。'],
+    en: ['Fixed: on a narrow phone the project picker in the History tab of the Ledger ran past the right edge. It now moves to the next line when it does not fit.'],
+    ms: ['Dibaiki: pada telefon sempit, pemilih projek dalam tab Sejarah di Lejar melepasi tepi kanan. Kini ia turun ke baris seterusnya jika tidak muat.']
+  } },
   { v: '1.9.9', date: '2026-12-22', items: {
     zh: ['修好：手机上有些画面比屏幕宽，表格右边贴到边、右下角的「＋」跑到外面。原因是一条太长的标签没有换行。', 'Project 页的合约卡片：已收和还没 Claim 也显示占合约几 %。', '改 Claim 的金额时，retention 照 Project 的规则跟着算。自己填的数目不会被盖掉，下面有一个按钮，按一下就照规则算。', 'Retention 的上限照 Claim 的先后算：前面的 Claim 扣满了，后面的就不再扣。Project 的设定里会写出上限是多少钱。'],
     en: ['Fixed: on a phone some screens were wider than the screen, so a form ran to the right edge and the round + button sat off the side. A long label that did not wrap was the cause.', 'The contract card on a project page: Received and Not yet claimed now show their % of the contract too.', 'When you change a claim\'s amount, its retention follows the project\'s rule. A figure you typed yourself is never overwritten: a button under it takes the rule\'s figure in one tap.', 'The retention limit follows the order of the claims: once earlier claims have filled it, later ones hold nothing. The project\'s settings now show the limit in money.'],
