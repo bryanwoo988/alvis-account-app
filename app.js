@@ -398,7 +398,7 @@
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     var main = $('main');
-    if (boot.mode === 'loading') {
+    if (boot.mode === 'loading' || cloudWait) {
       main.innerHTML = '<div class="loading"><div class="spin"></div>' + h(boot.slow ? 'load_slow' : 'loading') + '</div>';
       $('fab').hidden = true; return;
     }
@@ -669,6 +669,9 @@
   /* ---------- sign-in and books in the cloud (only when config.js holds a Firebase config) ---------- */
   var CLD = window.AcctCloud && window.AcctCloud.on && !inClaude ? window.AcctCloud : null;
   var cloudBusy = '', pendingJoin = '', booksAsked = false;
+  /* This device was signed in the last time the app was open: until the cloud says who is signed in, show "loading",
+     not this device's own (usually empty) books, so the screen does not start empty and then change. */
+  var cloudWait = false;
   function roNote() { return '<div class="recnote">' + ic('lock') + '<span>' + h('ro_note') + '</span></div>'; }
   function curBook() { return store && store.cloud ? CLD.books().filter(function (b) { return b.id === store.bookId; })[0] || null : null; }
   function cloudFail(e) { var c = (e && e.code) || ''; toast(T(/permission/.test(c) ? 'cl_refused' : (/network|unavailable/.test(c) ? 'cl_offline' : 'err_save')), true, 6000); }
@@ -680,12 +683,23 @@
   function cloudChanged() {
     var u = CLD.user();
     if (PV) { /* the preview stays until it is left; the right books are opened then */ }
-    else if (!u) { if (store && store.cloud) useStore(localStore()); }
+    else if (!u) { if (CLD.known()) cloudWait = false; if (store && store.cloud) useStore(localStore()); }
     else if (CLD.booksKnown()) {
       var want = wantBook();
       if (want && !(store && store.cloud && store.bookId === want)) useStore(CLD.openStore(want, cloudFail));
       else if (!want && store && store.cloud) useStore(localStore());
+      if (want) { lsSet('acct.book', want); lsSet('acct.bookUid', u.uid); }   /* the company to open straight away next time */
+      cloudWait = false;
       if (pendingJoin && !cloudBusy) { var code = pendingJoin; pendingJoin = ''; try { localStorage.removeItem('acct.join'); } catch (e) { /* private mode */ } joinBooks(code); }
+    }
+    else {
+      /* Signed in, and the list of companies has not come yet. Open the company that was open last time on this device at once:
+         its entries come from the copy kept on the device, so it shows without waiting. The list, when it comes, has the last word.
+         Only a company this same person had open (or one of their own), never one left behind by somebody else's sign-in. */
+      var last = lsGet('acct.book');
+      if (last && (lsGet('acct.bookUid') === u.uid || last.split('~')[0] === u.uid) && !(store && store.cloud && store.bookId === last))
+        useStore(CLD.openStore(last, function (e) { if (CLD.booksKnown()) cloudFail(e); }));
+      if (store && store.cloud) cloudWait = false;
     }
     navAvatar(); welcomeSync();
     if (sheetState && sheetState.type === 'account') { var keptA = keepFields(); accountSheet(); putFields(keptA); } else if (sheetState && sheetState.type === 'group') groupRefresh(); else settingsRefresh();
@@ -2602,6 +2616,7 @@
       cl.use('downloads').then(function (d) { downloads = d || null; }, function () { downloads = null; });
       cl.use('sample').then(function (s) { sampleFn = s || null; }, function () { sampleFn = null; });
     } else {
+      if (CLD && lsGet('acct.signedin')) { cloudWait = true; setTimeout(function () { if (cloudWait) { cloudWait = false; queueRender(); } }, 7000); }   /* never waits for ever */
       store = localStore(); store.start(onData, onSettings, onError);
       startUpdates(); cloudStart();
     }

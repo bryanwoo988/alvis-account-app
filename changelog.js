@@ -1,8 +1,13 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history.
    at = the moment the version was published (UTC); the app shows it on the phone's own clock. 1.0.0 and 1.1.0 came before this record and have a date only. */
-window.APP_VERSION = '1.11.2';
-window.APP_DATE = '2026-12-22T05:54Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.11.3';
+window.APP_DATE = '2026-12-22T06:07Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.11.3', date: '2026-12-22', at: '2026-12-22T06:07Z', items: {
+    zh: ['重新打开 app 时，直接显示上次开着的那间公司，不再先出现空的画面、过一下才换过去。手机会记住上次那间公司，先用手机里留着的资料显示，再跟云端对。'],
+    en: ['When the app is opened again it goes straight to the company that was open last time, instead of an empty screen that changes a moment later. The phone remembers that company and shows the copy it keeps first, then checks with the cloud.'],
+    ms: ['Apabila aplikasi dibuka semula, ia terus ke syarikat yang dibuka kali terakhir, bukan skrin kosong yang berubah seketika kemudian. Telefon mengingati syarikat itu dan memaparkan salinan yang disimpannya dahulu, kemudian menyemak dengan awan.']
+  } },
   { v: '1.11.2', date: '2026-12-22', at: '2026-12-22T05:54Z', items: {
     zh: ['手机上的底部选单换了新样子：浮在画面上的圆角长条，半透明，现在开着的那一格有底色。'],
     en: ['A new look for the bottom menu on phones: a rounded bar that floats over the page, see-through like frosted glass, with the open tab in a soft filled shape.'],

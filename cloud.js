@@ -79,7 +79,9 @@
       if (joined.some(function (id) { return !theirs[id] || !theirs[id].known; })) return;
       var list = [];
       if (own) list.push(entry(uid, own, people, v2));
-      if (own) Object.keys(extras).forEach(function (id) { if (extras[id].data) list.push(entry(id, extras[id].data, extras[id].people, true)); });
+      /* more companies only once the cloud has said this account may keep them (CL.multi): a copy of one that this device
+         happens to hold does not count, or a company the cloud will not open could end up in the list */
+      if (own && CL.multi === true) Object.keys(extras).forEach(function (id) { if (extras[id].data) list.push(entry(id, extras[id].data, extras[id].people, true)); });
       joined.forEach(function (id) { var t = theirs[id]; if (t && t.acc) list.push({ id: id, mine: false, name: String((t.pub && t.pub.company) || ''), lim: { groups: (t.acc.groups || []).slice(), costs: t.acc.costs === true } }); });
       list.sort(function (a, b) { return (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (a.mine ? (b.first ? 1 : 0) - (a.first ? 1 : 0) || a.created - b.created || (a.id < b.id ? -1 : 1) : (a.name < b.name ? -1 : 1)); });
       CL.books = list; CL.booksKnown = true; CL.error = null; emit();
