@@ -785,20 +785,21 @@ html, body, button, a, input, select, textarea, label, summary, [data-act], [dat
    It floats above the page with a gap all round, like frosted glass, and the open tab sits in a soft filled shape.
    The side menu of wide screens (900px and up) is not touched. */
 @media (max-width: 899px) {
-  .nav { left: 12px; right: 12px; bottom: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); max-width: 520px; margin: 0 auto; padding: 6px;
+  .nav { left: 12px; right: 12px; bottom: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); max-width: 520px; margin: 0 auto; padding: 7px;
     border: 1px solid var(--line); border: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); border-radius: 34px;
     background: var(--surface); background: color-mix(in srgb, var(--surface) 80%, transparent);
     -webkit-backdrop-filter: blur(20px) saturate(1.7); backdrop-filter: blur(20px) saturate(1.7);
-    box-shadow: 0 12px 32px rgba(15, 23, 42, .16), 0 2px 8px rgba(15, 23, 42, .08); }
-  html.dark .nav { background: color-mix(in srgb, var(--surface) 74%, transparent); border-color: color-mix(in srgb, var(--ink) 14%, transparent); box-shadow: 0 12px 32px rgba(0, 0, 0, .5), 0 2px 8px rgba(0, 0, 0, .3); }
+    box-shadow: 0 12px 32px rgba(15, 23, 42, .16), 0 2px 8px rgba(15, 23, 42, .08), inset 0 1px 0 rgba(255, 255, 255, .55); }
+  html.dark .nav { background: color-mix(in srgb, var(--surface) 74%, transparent); border-color: color-mix(in srgb, var(--ink) 14%, transparent); box-shadow: 0 12px 32px rgba(0, 0, 0, .5), 0 2px 8px rgba(0, 0, 0, .3), inset 0 1px 0 rgba(255, 255, 255, .07); }
   .nav-items { gap: 0; }
-  .nav-btn { gap: 1px; padding: 7px 2px 7px; border-radius: 28px; color: var(--ink); font-size: 10.5px; font-weight: 600; -webkit-tap-highlight-color: transparent; transition: background-color .18s ease, color .18s ease; }
+  .nav-btn { gap: 2px; padding: 8px 2px 8px; border-radius: 28px; color: var(--ink); font-size: 11px; font-weight: 600; -webkit-tap-highlight-color: transparent; transition: background-color .18s ease, color .18s ease; }
   .nav-btn .nl { padding: 0 2px; }
   .ni { width: auto; height: 26px; border-radius: 0; }
-  .ni svg { width: 23px; height: 23px; }
+  .ni svg { width: 24px; height: 24px; }
   .nav-btn[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 800; }
   .nav-btn[aria-current="page"] .ni { background: none; }
   .nav-btn[aria-current="page"] .ni svg { fill: currentColor; fill-opacity: .2; }
   .nav-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .fab { bottom: 94px; bottom: calc(94px + env(safe-area-inset-bottom, 0px)); }
+  .fab { bottom: 98px; bottom: calc(98px + env(safe-area-inset-bottom, 0px)); }
 }
+@media (max-width: 345px) { .nav { left: 8px; right: 8px; } .nav-btn { font-size: 10px; } }
