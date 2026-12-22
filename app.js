@@ -3,11 +3,11 @@
   'use strict';
   var K = window.AcctCore, I18N = window.AcctI18n;
   var COLLS = ['projects', 'parties', 'docs', 'pays'];
-  var ALLC = COLLS.concat(['log', 'rems']);   /* log = the change history: lines are only ever added */
+  var ALLC = COLLS.concat(['log', 'rems', 'quotes']);   /* log = the change history: lines are only ever added. quotes = tenders */
   var LANGS = ['zh', 'en', 'ms'];
-  var S = { projects: [], parties: [], docs: [], pays: [], log: [], rems: [], settings: {} };
+  var S = { projects: [], parties: [], docs: [], pays: [], log: [], rems: [], quotes: [], settings: {} };
   var C = K.compute(S);
-  var ui = { ledgerTab: 'cash', dir: 'all', proj: 'all', q: '', partyKind: 'all', logf: 'all' };
+  var ui = { ledgerTab: 'cash', dir: 'all', proj: 'all', q: '', partyKind: 'all', logf: 'all', tAll: '', tOld: '' };
   var boot = { got: {}, confirmed: {}, slow: false, error: '', mode: 'loading' };
   var store = null, downloads = null, sampleFn = null, sheetState = null, pendingForm = null, loaCtl = null;
   var lang = 'en', langLocal = false, themeLocal = false; /* English until someone picks another language */
@@ -110,6 +110,7 @@
     install: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M12 7.5v6"/><path d="m9.5 11.5 2.5 2.5 2.5-2.5"/>',
     phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18h3"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.500 5.6 12 3z"/>',
+    flag: '<path d="M5 21V4"/><path d="M5 4.5h12l-2.5 4 2.5 4H5"/>',
     invite: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4.5 8.5 7.5 5 7.5-5"/>',
     trash: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>',
     qr: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 19h1"/>'
@@ -169,36 +170,42 @@
     };
   }
   function dbStore(db) {
-    var base = 'acct/main';
+    var base = 'acct/main', where = function (c) { return c === 'quotes' ? 'rems' : c; };
     return {
       start: function (onData, onSettings, onError) {
-        ALLC.forEach(function (c) {
+        COLLS.concat(['log', 'rems']).forEach(function (c) {
           db.collection(base + '/' + c).onSnapshot(function (snap) {
-            var items = snap.docs.map(function (d) { var o = Object.assign({}, d.data()); o.id = d.id; return o; });
-            onData(c, items, !snap.metadata.fromCache);
+            var items = snap.docs.map(function (d) { var o = Object.assign({}, d.data()); o.id = d.id; return o; }), sure = !snap.metadata.fromCache;
+            if (c !== 'rems') return onData(c, items, sure);
+            onData('rems', items.filter(function (o) { return !o.q; }), sure); onData('quotes', items.filter(function (o) { return o.q; }), sure);   // tenders are kept with the reminders, marked q
           }, onError);
         });
         db.doc(base).onSnapshot(function (snap) { onSettings(snap.exists ? Object.assign({}, snap.data()) : {}); }, onError);
       },
-      put: function (c, o) { return db.doc(base + '/' + c + '/' + o.id).set(o); },
-      del: function (c, id) { return db.doc(base + '/' + c + '/' + id).delete(); },
+      put: function (c, o) { return db.doc(base + '/' + where(c) + '/' + o.id).set(o); },
+      del: function (c, id) { return db.doc(base + '/' + where(c) + '/' + id).delete(); },
       setSettings: function (s) { return db.doc(base).set(s); }
     };
   }
 
   /* ---------- change history ----------
-     Every entry added, edited or deleted leaves a line in S.log. Lines are only added; nothing in the app edits or removes them.
-     The one exception is the first ten minutes of a new entry: it can be corrected or undone, and that does not count as an edit. */
+     Every entry added, edited or deleted leaves a line in S.log. Lines are only added; nothing in the app removes them.
+     Two things are allowed for ten minutes, and nothing after that:
+       a new entry can be corrected or undone, and that does not count as an edit;
+       an edit can be followed by more edits to the same entry, and they all count as that one edit. Its line keeps
+       what each field was before the first of them (was) and shows what it is now. The ten minutes run from the
+       first edit and do not start again. A delete always gets a line of its own. */
   var UNDO_MS = 10 * 60 * 1000;
-  var LOG_SKIP = { id: 1, createdAt: 1, updatedAt: 1, demo: 1, loaNote: 1, dir: 1, type: 1, sat: 1, lastLog: 1, gone: 1 };
-  var LOG_ORDER = ['name', 'client', 'kind', 'projectId', 'partyId', 'docId', 'ref', 'date', 'amount', 'retention', 'cat', 'dueDate', 'desc', 'note', 'phone', 'contract', 'startDate', 'cpcDate', 'retPct', 'retCapPct', 'halfAtCpc', 'dlpMonths', 'termDays', 'sharePct', 'triggerAmount', 'status'];
+  var LOG_SKIP = { id: 1, createdAt: 1, updatedAt: 1, demo: 1, loaNote: 1, dir: 1, type: 1, sat: 1, lastLog: 1, gone: 1, q: 1, title: 1, fat: 1 };
+  var FOLD_MS = UNDO_MS - 30000;   // half a minute inside the ten, because the server's clock decides and a phone's can differ
+  var LOG_ORDER = ['name', 'client', 'groupId', 'kind', 'projectId', 'partyId', 'docId', 'ref', 'date', 'amount', 'retention', 'cat', 'dueDate', 'sentDate', 'desc', 'note', 'phone', 'contract', 'startDate', 'cpcDate', 'retPct', 'retCapPct', 'halfAtCpc', 'dlpMonths', 'termDays', 'sharePct', 'triggerAmount', 'status'];
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function byId(coll, id) { return S[coll].filter(function (x) { return x.id === id; })[0] || null; }
   function addLine(rid) { return S.log.filter(function (l) { return l.rid === rid && l.act === 'add'; })[0] || null; }
   function fresh(o) { return !!(o && o.createdAt && !o.demo && Date.now() - o.createdAt < UNDO_MS && addLine(o.id)); }
   function minsLeft(o) { return Math.max(1, Math.ceil((UNDO_MS - (Date.now() - o.createdAt)) / 60000)); }
   function anyFresh() { return COLLS.some(function (c) { return S[c].some(fresh); }); }
-  function recKind(coll, o) { return coll === 'pays' ? (o.dir === 'in' ? 'receive' : 'pay') : coll === 'docs' ? (o.type === 'claim' ? 'claim' : 'bill') : coll === 'projects' ? 'project' : 'party'; }
+  function recKind(coll, o) { return coll === 'pays' ? (o.dir === 'in' ? 'receive' : 'pay') : coll === 'docs' ? (o.type === 'claim' ? 'claim' : 'bill') : coll === 'projects' ? 'project' : coll === 'quotes' ? 'tender' : 'party'; }
   function refName(f, id) {
     if (!id) return '';
     var o = byId(f === 'projectId' ? 'projects' : f === 'partyId' ? 'parties' : 'docs', id);
@@ -212,11 +219,33 @@
       if (String(x) === String(y)) return;
       var c = { f: k, a: x, b: y };
       if (k === 'projectId' || k === 'partyId' || k === 'docId') { c.an = refName(k, x); c.bn = refName(k, y); }
+      if (k === 'groupId') { c.an = groupName(x); c.bn = groupName(y); }
       out.push(c);
     });
     return out;
   }
   function logLine(e) { e.id = K.newId('h'); e.at = Date.now(); e.by = ''; return e; }
+  var REFS = { projectId: 1, partyId: 1, docId: 1, groupId: 1 };
+  /* what the fields named in a list of changes were before (was), with the names of the things they pointed to (wn) */
+  function wasOf(ch, was, wn) { ch.forEach(function (c) { if (!(c.f in was)) { was[c.f] = c.a; if (REFS[c.f]) wn[c.f] = c.an || ''; } }); }
+  /* the changes of a folded line: every field it ever touched, from what it was first to what the entry holds now; one that is back where it began drops out */
+  function foldCh(was, wn, obj) {
+    var out = [], seen = {};
+    LOG_ORDER.concat(Object.keys(was)).forEach(function (k) {
+      if (seen[k] || !(k in was)) return; seen[k] = 1;
+      var a = was[k], b = obj[k] == null ? '' : obj[k]; if (String(a) === String(b)) return;
+      var c = { f: k, a: a, b: b };
+      if (REFS[k]) { c.an = wn[k] || (k === 'groupId' ? groupName(a) : refName(k, a)); c.bn = k === 'groupId' ? groupName(b) : refName(k, b); }
+      out.push(c);
+    });
+    return out;
+  }
+  /* the line a new edit of this entry is folded into: its newest line, if that is an edit begun less than ten minutes ago */
+  function foldLine(prev) {
+    if (store && store.cloud && !(store.canFold && store.canFold())) return null;   // the cloud rules deployed before this version refuse it
+    var ls = S.log.filter(function (l) { return l.rid === prev.id; }).sort(function (a, b) { return a.at - b.at; }), l = ls[ls.length - 1];
+    return l && l.act === 'edit' && l.was && typeof l.was === 'object' && l.via !== 'import' && !l.demo === !prev.demo && Date.now() - l.at < FOLD_MS && Date.now() >= l.at ? l : null;
+  }
   function logWrite(e) { return writeOps([{ t: 'put', c: 'log', o: logLine(e) }]); }
   /* save and remove are what the forms use: they write the entry and the history line that goes with it */
   function save(coll, obj) {
@@ -224,11 +253,23 @@
     if (!prev) { stamp(obj); l = logLine({ act: 'add', coll: coll, rid: obj.id, kind: recKind(coll, obj), snap: obj, names: logNames(obj), demo: !!obj.demo }); return writeOps([{ t: 'put', c: coll, o: obj, log: l.id }, { t: 'put', c: 'log', o: l }]); }
     if (fresh(prev)) {   // still inside the ten minutes: a correction, so the "added" line simply shows the corrected entry
       stamp(obj); l = addLine(obj.id);
-      return writeOps([{ t: 'put', c: coll, o: obj }].concat(l ? [{ t: 'put', c: 'log', o: Object.assign({}, l, { kind: recKind(coll, obj), snap: obj, names: logNames(obj) }) }] : []));
+      return writeOps([{ t: 'put', c: coll, o: obj, moved: (prev.projectId || '') !== (obj.projectId || '') }].concat(l ? [{ t: 'put', c: 'log', o: Object.assign({}, l, { kind: recKind(coll, obj), snap: obj, names: logNames(obj) }) }] : []));
     }
     var ch = logDiff(prev, obj); if (!ch.length) return Promise.resolve();   // nothing changed, so nothing is written
-    stamp(obj); l = logLine({ act: 'edit', coll: coll, rid: obj.id, kind: recKind(coll, obj), snap: obj, ch: ch, names: logNames(obj), demo: !!obj.demo });
-    return writeOps([{ t: 'put', c: 'log', o: l }, { t: 'put', c: coll, o: obj, log: l.id }]);
+    var moved = (prev.projectId || '') !== (obj.projectId || ''), was = {}, wn = {}, f = foldLine(prev);
+    stamp(obj);
+    if (f) {   // one more edit inside the ten minutes of the first: the same line, from the first "before" to now
+      was = Object.assign({}, f.was); wn = Object.assign({}, f.wn || {}); wasOf(ch, was, wn);
+      l = Object.assign({}, f, { kind: recKind(coll, obj), snap: obj, names: logNames(obj), ch: foldCh(was, wn, obj), was: was, wn: wn, n: (f.n || 1) + 1, uat: Date.now() });
+      /* alt: if the server finds the ten minutes are over after all (this phone was offline, or its clock is off),
+         the same edit is saved the ordinary way, with a line of its own, instead of being lost */
+      var w2 = {}, n2 = {}; wasOf(ch, w2, n2);
+      var l2 = logLine({ act: 'edit', coll: coll, rid: obj.id, kind: recKind(coll, obj), snap: obj, ch: ch, was: w2, wn: n2, n: 1, names: logNames(obj), demo: !!obj.demo });
+      return writeOps([{ t: 'put', c: 'log', o: l, fold: true, alt: [{ t: 'put', c: 'log', o: l2 }, { t: 'put', c: coll, o: obj, log: l2.id, moved: moved }] }, { t: 'put', c: coll, o: obj, log: l.id, fold: true, moved: moved }]);
+    }
+    wasOf(ch, was, wn);
+    l = logLine({ act: 'edit', coll: coll, rid: obj.id, kind: recKind(coll, obj), snap: obj, ch: ch, was: was, wn: wn, n: 1, names: logNames(obj), demo: !!obj.demo });
+    return writeOps([{ t: 'put', c: 'log', o: l }, { t: 'put', c: coll, o: obj, log: l.id, moved: moved }]);
   }
   function remove(coll, id) {
     var prev = byId(coll, id); if (!prev) return del(coll, id);
@@ -240,6 +281,8 @@
   function fieldVal(f, v, nm, coll) {
     if (f === 'amount' || f === 'contract' || f === 'retention' || f === 'triggerAmount') return K.fmtNum(K.num(v));
     if (f === 'date' || /Date$/.test(f)) return v ? fdate(v) || String(v) : '—';
+    if (f === 'groupId') return nm || groupName(v) || '—';
+    if (f === 'status' && coll === 'quotes') return T('tq_s_' + (v === 'won' || v === 'lost' ? v : 'open'));
     if (f === 'projectId') return nm || refName(f, v) || (v ? '?' : T('company_cost'));
     if (f === 'partyId' || f === 'docId') return nm || refName(f, v) || (v ? '?' : '—');
     if (f === 'cat') return v ? catName(v, '') : '—';
@@ -249,14 +292,17 @@
     if (/Pct$/.test(f)) return v === '' || v == null ? '—' : v + '%';
     return v === '' || v == null ? '—' : String(v);
   }
-  function fieldName(f) { var k = 'lgf_' + f, t = T(k); return t === k ? f : t; }
+  function fieldName(f, coll) { var k = 'lgf_' + (coll === 'quotes' && f === 'date' ? 'follow' : f), t = T(k); return t === k ? f : t; }
+  /* when a line happened: an edit that took in later edits shows from when to when */
+  function ltime(l) { var z = function (n) { return ('0' + n).slice(-2); }, u = l.act === 'edit' && l.n > 1 && l.uat > l.at ? new Date(l.uat) : null; return ftime(l.at) + (u ? '–' + z(u.getHours()) + ':' + z(u.getMinutes()) : ''); }
   function chLines(l) {
-    return (l.ch || []).map(function (c) { return '<span class="lg-c"><i>' + esc(fieldName(c.f)) + '</i> ' + esc(fieldVal(c.f, c.a, c.an, l.coll)) + ' → <b>' + esc(fieldVal(c.f, c.b, c.bn, l.coll)) + '</b></span>'; }).join('') + (l.via === 'import' ? '<span class="lg-c">' + h('lg_via_import') + '</span>' : '');
+    if (l.act === 'edit' && l.was && !(l.ch || []).length && l.via !== 'import') return '<span class="lg-c">' + h('lg_back') + '</span>';   // edited, and every field is back where it began
+    return (l.ch || []).map(function (c) { return '<span class="lg-c"><i>' + esc(fieldName(c.f, l.coll)) + '</i> ' + esc(fieldVal(c.f, c.a, c.an, l.coll)) + ' → <b>' + esc(fieldVal(c.f, c.b, c.bn, l.coll)) + '</b></span>'; }).join('') + (l.via === 'import' ? '<span class="lg-c">' + h('lg_via_import') + '</span>' : '');
   }
   function logWhat(l) {
     if (l.act === 'import') return T('lg_a_import');
     var s = l.snap || {}, n = l.names || {}, d = '';
-    if (l.coll === 'projects' || l.coll === 'parties') d = s.name;
+    if (l.coll === 'projects' || l.coll === 'parties' || l.coll === 'quotes') d = s.name;
     else if (l.kind === 'claim') d = s.ref;
     else if (l.kind === 'bill') d = [n.party || refName('partyId', s.partyId), s.ref].filter(Boolean).join(' · ');
     else if (l.kind === 'receive') d = n.doc || refName('docId', s.docId) || (s.kind === 'retention' ? T('pl_ret') : T('pl_other'));
@@ -266,10 +312,10 @@
   var LOG_CLS = { add: 'in', edit: 'ret', del: 'out', 'import': 'acc' }, LOG_IC = { add: 'plus', edit: 'edit', del: 'trash', 'import': 'ul' };
   function logRow(l) {
     var s = l.snap || {}, n = l.names || {}, imp = l.act === 'import';
-    var amt = imp ? '' : (l.coll === 'docs' || l.coll === 'pays' ? K.fmtNum(s.amount) : (l.coll === 'projects' && K.num(s.contract) > 0 ? K.fmtNum(s.contract) : ''));
-    var sub = [ftime(l.at)]; if (l.byName) sub.push(l.byName); if (imp) sub.push(T('lg_import_n', l.n || 0, l.replaced || 0)); else if (l.coll === 'docs' || l.coll === 'pays') sub.push(n.project || refName('projectId', s.projectId) || T('company_cost'));
+    var amt = imp ? '' : (l.coll === 'docs' || l.coll === 'pays' || (l.coll === 'quotes' && K.num(s.amount) > 0) ? K.fmtNum(s.amount) : (l.coll === 'projects' && K.num(s.contract) > 0 ? K.fmtNum(s.contract) : ''));
+    var sub = [ltime(l)]; if (l.byName) sub.push(l.byName); if (imp) sub.push(T('lg_import_n', l.n || 0, l.replaced || 0)); else if (l.coll === 'docs' || l.coll === 'pays') sub.push(n.project || refName('projectId', s.projectId) || T('company_cost'));
     return '<div class="row lgrow"' + (imp ? '' : ' role="button" tabindex="0" data-act="log-open" data-id="' + esc(l.id) + '"') + '><span class="dot ' + LOG_CLS[l.act] + '">' + ic(LOG_IC[l.act]) + '</span><span class="main"><span class="t">' + esc(logWhat(l)) + '</span><span class="s">' + esc(sub.join(' · ')) + '</span>' +
-      (l.ch && l.ch.length ? '<span class="lg-cs">' + chLines(l) + '</span>' : '') + '<span class="chips"><span class="chip ' + LOG_CLS[l.act] + '">' + h('lg_a_' + l.act) + '</span></span></span>' + (amt ? '<span class="amt"><b class="num">' + amt + '</b></span>' : '') + '</div>';
+      ((l.ch && l.ch.length) || (l.act === 'edit' && l.was) ? '<span class="lg-cs">' + chLines(l) + '</span>' : '') + '<span class="chips"><span class="chip ' + LOG_CLS[l.act] + '">' + h('lg_a_' + l.act) + '</span></span></span>' + (amt ? '<span class="amt"><b class="num">' + amt + '</b></span>' : '') + '</div>';
   }
   function logList() {
     var q = ui.q.trim().toLowerCase(), all = S.log.slice().sort(function (a, b) { return b.at - a.at; });
@@ -285,7 +331,7 @@
     list.forEach(function (l) { var d = K.todayISO(new Date(l.at)); if (d !== last) { last = d; rows += '<div class="month"><span>' + esc(fdate(d)) + '</span></div>'; } rows += logRow(l); });
     return x + '<div class="card"><div class="rows">' + rows + '</div></div>';
   }
-  function histRow(l) { return '<div class="hist-r"><i class="hist-d ' + l.act + '"></i><div class="hist-m"><div class="hist-t"><b>' + h('lg_a_' + l.act) + (l.byName ? ' <i class="hist-by">' + esc(l.byName) + '</i>' : '') + '</b><span class="num">' + esc(ftime(l.at)) + '</span></div>' + chLines(l) + '</div></div>'; }
+  function histRow(l) { return '<div class="hist-r"><i class="hist-d ' + l.act + '"></i><div class="hist-m"><div class="hist-t"><b>' + h('lg_a_' + l.act) + (l.byName ? ' <i class="hist-by">' + esc(l.byName) + '</i>' : '') + '</b><span class="num">' + esc(ltime(l)) + '</span></div>' + chLines(l) + '</div></div>'; }
   function histBlock(coll, rid) {
     var ls = S.log.filter(function (l) { return l.rid === rid; }).sort(function (a, b) { return a.at - b.at; }), rec = byId(coll, rid), x = '';
     var born = rec ? rec.createdAt : (ls.map(function (l) { return l.snap && l.snap.createdAt; }).filter(Boolean)[0] || 0);   // a deleted entry still tells when it was added
@@ -293,20 +339,20 @@
     ls.forEach(function (l) { x += histRow(l); });
     return x ? '<div class="hist"><div class="hist-h">' + h('lg_hist') + '</div>' + x + '</div>' : '';
   }
-  var LOG_EDIT = { receive: 'edit-receive', pay: 'edit-pay', claim: 'edit-claim', bill: 'edit-bill', project: 'edit-project', party: 'edit-party' };
+  var LOG_EDIT = { receive: 'edit-receive', pay: 'edit-pay', claim: 'edit-claim', bill: 'edit-bill', project: 'edit-project', party: 'edit-party', tender: 'edit-tender' };
   function logSheet(id) {
     var l = S.log.filter(function (o) { return o.id === id; })[0]; if (!l) return;
     var s = l.snap || {}, n = l.names || {}, nm = { projectId: n.project, partyId: n.party, docId: n.doc }, rows = '';
     LOG_ORDER.concat(Object.keys(s).filter(function (k) { return LOG_ORDER.indexOf(k) < 0; })).forEach(function (k) {
       if (LOG_SKIP[k] || !(k in s)) return; var v = s[k];
       if ((v === '' || v == null) && k !== 'projectId') return;
-      if (k === 'projectId' && l.coll !== 'docs' && l.coll !== 'pays') return;
-      rows += '<div class="line"><span>' + esc(fieldName(k)) + '</span><b>' + esc(fieldVal(k, v, nm[k], l.coll)) + '</b></div>';
+      if (k === 'projectId' && l.coll !== 'docs' && l.coll !== 'pays' && !(l.coll === 'quotes' && v)) return;
+      rows += '<div class="line"><span>' + esc(fieldName(k, l.coll)) + '</span><b>' + esc(fieldVal(k, v, nm[k], l.coll)) + '</b></div>';
     });
     var live = byId(l.coll, l.rid);
     openSheet({ title: logWhat(l), body: '<div class="lg-top"><span class="chip ' + LOG_CLS[l.act] + '">' + h('lg_a_' + l.act) + '</span><span class="num">' + esc(ftime(l.at)) + '</span></div>' +
       (live ? '' : '<p class="confirm-text">' + h('lg_gone') + '</p>') + '<div class="lg-snap">' + rows + '</div>' + histBlock(l.coll, l.rid) +
-      (live && LOG_EDIT[l.kind] ? '<div class="menu" style="margin-top:16px"><button type="button" class="btn block" data-act="' + LOG_EDIT[l.kind] + '" data-id="' + esc(l.rid) + '" style="justify-content:center">' + h('lg_open') + '</button></div>' : '') });
+      (live && LOG_EDIT[l.kind] && !(RO && l.coll === 'projects') ? '<div class="menu" style="margin-top:16px"><button type="button" class="btn block" data-act="' + LOG_EDIT[l.kind] + '" data-id="' + esc(l.rid) + '" style="justify-content:center">' + h('lg_open') + '</button></div>' : '') });
   }
   function undoChip(o) { return fresh(o) ? '<span class="chip ret">' + h('undo_chip', minsLeft(o)) + '</span>' : ''; }
   /* asks before a delete; inside the ten minutes it is an undo and says so */
@@ -315,7 +361,7 @@
     else confirmSheet(title, text + ' ' + T('del_logged'), T('delete'), run);
   }
   function recOf(o) {
-    var m = o && o.type ? { receive: 'pays', pay: 'pays', claim: 'docs', bill: 'docs', project: 'projects', party: 'parties' }[o.type] : '';
+    var m = o && o.type ? { receive: 'pays', pay: 'pays', claim: 'docs', bill: 'docs', project: 'projects', party: 'parties', tender: 'quotes' }[o.type] : '';
     var id = m ? (o.ctx && typeof o.ctx === 'object' ? o.ctx.id : o.ctx) : '';
     var r = id ? byId(m, id) : null; return r ? { coll: m, o: r } : null;
   }
@@ -337,6 +383,7 @@
   function render() {
     C = K.compute(S);
     var r = route();
+    if (RO && (r.name === 'parties' || r.name === 'party' || r.name === 'reminders')) r = { name: r.name === 'reminders' ? 'projects' : 'overview' };   // not theirs to see
     staticWords();
     $('brand-name').textContent = appName();
     if (!inClaude) document.title = appName();
@@ -372,7 +419,8 @@
     if (boot.mode === 'off') x += '<div class="banner warn"><span class="grow"><b>' + h('off_title') + '</b> ' + h('off_text') + '</span></div>';
     else if (boot.error) x += '<div class="banner warn"><span class="grow">' + h('conn_lost') + '</span></div>';
     else if (boot.slow && !allConfirmed()) x += '<div class="banner warn"><span class="grow">' + h('conn_old') + '</span></div>';
-    if (RO) { var rb = curBook(); x += '<div class="banner ro">' + ic('lock') + '<span class="grow"><b>' + h('ro_title') + '</b> ' + esc(T('ro_text', (rb && rb.name) || T('cl_books_unnamed'))) + '</span></div>'; }
+    if (RO && PV) x += '<div class="banner ro pv">' + ic('lock') + '<span class="grow"><b>' + h('pv_title') + '</b> ' + esc(T('pv_text', PV.name)) + '</span><span class="pv-b"><button class="btn small" data-act="pv-costs">' + h(PV.costs ? 'pv_costs_on' : 'pv_costs_off') + '</button><button class="btn small primary" data-act="pv-end">' + h('pv_back') + '</button></span></div>';
+    else if (RO) { var rb = curBook(); x += '<div class="banner ro">' + ic('lock') + '<span class="grow"><b>' + h('ro_title') + '</b> ' + esc(T('ro_text', (rb && rb.name) || T('cl_books_unnamed'))) + '</span></div>'; }
     if (hasDemo()) x += '<div class="banner demo"><span class="grow"><b>' + h('demo_title') + '</b> ' + h('demo_text') + '</span><button class="btn small" data-act="clear-demo">' + h('demo_clear_yes') + '</button></div>';
     return x;
   }
@@ -440,10 +488,45 @@
     }).join('');
   }
 
+  function followCard() {
+    var fl = followList();
+    var f = '<div class="card">' + sec(T('follow'), fl.length);
+    if (!fl.length) f += emptyBox('check', h('follow_none'));
+    else {
+      f += '<div class="rows">' + fl.slice(0, 10).map(function (o) {
+        if (o.kind === 'rem' || o.kind === 'changes' || o.kind === 'viewer' || o.kind === 'tender') return followRow(o);
+        var trig = o.kind === 'trigger';
+        var cls = o.kind === 'claim' || trig ? 'in' : (o.kind === 'bill' ? 'out' : 'ret');
+        var title = trig ? T('fo_trigger', o.who) : o.kind === 'claim' ? T('fo_claim', o.who || T('client'), o.ref || 'Claim') : (o.kind === 'bill' ? T('fo_bill', o.who || '', o.ref || '') : T(o.part === 'cpc' ? 'fo_ret_half' : 'fo_ret'));
+        var btn = trig ? '<button class="btn small in" data-act="receive" data-id="' + esc(o.projectId) + '">' + h('b_receive') + '</button>' : o.kind === 'claim' ? '<button class="btn small in" data-act="receive" data-doc="' + esc(o.docId) + '">' + h('b_receive') + '</button>' :
+          (o.kind === 'bill' ? '<button class="btn small out" data-act="pay" data-doc="' + esc(o.docId) + '">' + h('b_pay') + '</button>' : '<button class="btn small ret" data-act="receive-ret" data-id="' + esc(o.projectId) + '">' + h('b_ret') + '</button>');
+        return '<div ' + rowAttrs('open-project', o.projectId) + '><span class="dot ' + cls + '">' + ic(o.kind === 'bill' ? 'up' : (o.kind === 'claim' || trig ? 'down' : 'lock')) + '</span>' +
+          '<span class="main"><span class="t">' + esc(title) + '</span><span class="s">' + esc(o.projectName || T('company_cost')) + '</span><span class="chip ' + (o.level === 'late' ? 'out' : 'ret') + '">' + esc(trig ? T('fo_trigger_sub', moneyText(o.threshold)) : lateText(o.days)) + '</span></span>' +
+          '<span class="amt"><b>' + money(o.amount) + '</b>' + btn + '</span></div>';
+      }).join('') + '</div>';
+      if (fl.length > 10) f += '<div class="more-note">' + h('follow_more', fl.length - 10) + '</div>';
+    }
+    return f + '</div>';
+  }
+  /* The first screen of someone invited to a group: what was claimed, what came in, what is still owed and the
+     retention, for the projects of their groups only. No cost and no profit: those are the owner's. */
+  function overviewRO() {
+    var t = C.total, hs = function (cls, lbl, v) { return '<div class="hs"><span class="hs-l"><i class="pip ' + cls + '"></i>' + esc(lbl) + '</span><b class="num">' + big(v, true) + '</b></div>'; };
+    var x = '<section class="hero"><div class="hero-top"><div><div class="hero-lbl">' + h('k_recv') + '</div><div class="hero-val num">' + big(t.receivable) + '</div></div></div>' +
+      '<div class="hero-stats">' + hs('acc', T('lg_claimed'), t.claimed) + hs('in', T('pt_received'), t.received) + hs('ret', 'Retention', t.retOutstanding) + '</div></section>';
+    var list = S.projects.slice().sort(projSort);
+    var pc = '<div class="card">' + sec(T('nav_projects'), list.length, '<button class="link" data-act="nav" data-to="projects">' + h('see_all') + '</button>') + '<div class="rows">' + list.map(function (p) {
+      var s = C.stats[p.id];
+      return '<div ' + rowAttrs('open-project', p.id) + '><span class="main"><span class="t">' + esc(p.name) + '</span><span class="s">' + h('ro_p_sub', s.claimedPct.toFixed(0), K.fmtNum(s.received)) + '</span>' + progress(s) + '</span>' +
+        '<span class="amt"><b>' + money(s.receivable) + '</b><span>' + h('k_recv') + '</span></span></div>';
+    }).join('') + '</div></div>';
+    return x + '<div class="cols"><div class="stack">' + followCard() + '</div><div class="stack">' + pc + '</div></div>';
+  }
   function viewOverview() {
     var t = C.total;
     var x = '<div class="head top"><span class="brand-mark logo only-mobile" aria-hidden="true">' + BRAND + '</span><div class="head-t"><h1>' + esc(appName()) + '</h1><div class="sub">' + h('today', fdate(C.today)) + '</div></div>' + gearBtn() + '</div>';
     if (!hasData()) return x + viewWelcome();
+    if (RO) return x + overviewRO();
     var openClaims = S.docs.filter(function (d) { return d.type === 'claim' && C.docView[d.id].status !== 'paid'; }).length;
     var openBills = S.docs.filter(function (d) { return d.type === 'bill' && C.docView[d.id].status !== 'paid'; }).length;
     var hs = function (cls, lbl, val, hint, act) { return '<div class="hs" role="button" tabindex="0" ' + act + '><span class="hs-l"><i class="pip ' + cls + '"></i>' + esc(lbl) + '</span><b class="num">' + big(val, true) + '</b><span class="hs-h">' + esc(hint) + '</span></div>'; };
@@ -459,24 +542,7 @@
     var qa = function (act, cls, icon, key) { return '<div class="qa-b" role="button" tabindex="0" data-act="' + act + '"><span class="qa-i ' + cls + '">' + ic(icon) + '</span><span class="qa-l">' + h(key) + '</span></div>'; };
     x += '<div class="qa">' + qa('receive', 'in', 'down', 'qa_receive') + qa('pay', 'out', 'up', 'qa_pay') + qa('new-claim', 'acc', 'doc', 'qa_claim') + qa('new-bill', 'ink', 'bill', 'qa_bill') + '</div>';
 
-    var fl = followList();
-    var f = '<div class="card">' + sec(T('follow'), fl.length);
-    if (!fl.length) f += emptyBox('check', h('follow_none'));
-    else {
-      f += '<div class="rows">' + fl.slice(0, 10).map(function (o) {
-        if (o.kind === 'rem' || o.kind === 'changes' || o.kind === 'viewer') return followRow(o);
-        var trig = o.kind === 'trigger';
-        var cls = o.kind === 'claim' || trig ? 'in' : (o.kind === 'bill' ? 'out' : 'ret');
-        var title = trig ? T('fo_trigger', o.who) : o.kind === 'claim' ? T('fo_claim', o.who || T('client'), o.ref || 'Claim') : (o.kind === 'bill' ? T('fo_bill', o.who || '', o.ref || '') : T(o.part === 'cpc' ? 'fo_ret_half' : 'fo_ret'));
-        var btn = trig ? '<button class="btn small in" data-act="receive" data-id="' + esc(o.projectId) + '">' + h('b_receive') + '</button>' : o.kind === 'claim' ? '<button class="btn small in" data-act="receive" data-doc="' + esc(o.docId) + '">' + h('b_receive') + '</button>' :
-          (o.kind === 'bill' ? '<button class="btn small out" data-act="pay" data-doc="' + esc(o.docId) + '">' + h('b_pay') + '</button>' : '<button class="btn small ret" data-act="receive-ret" data-id="' + esc(o.projectId) + '">' + h('b_ret') + '</button>');
-        return '<div ' + rowAttrs('open-project', o.projectId) + '><span class="dot ' + cls + '">' + ic(o.kind === 'bill' ? 'up' : (o.kind === 'claim' || trig ? 'down' : 'lock')) + '</span>' +
-          '<span class="main"><span class="t">' + esc(title) + '</span><span class="s">' + esc(o.projectName || T('company_cost')) + '</span><span class="chip ' + (o.level === 'late' ? 'out' : 'ret') + '">' + esc(trig ? T('fo_trigger_sub', moneyText(o.threshold)) : lateText(o.days)) + '</span></span>' +
-          '<span class="amt"><b>' + money(o.amount) + '</b>' + btn + '</span></div>';
-      }).join('') + '</div>';
-      if (fl.length > 10) f += '<div class="more-note">' + h('follow_more', fl.length - 10) + '</div>';
-    }
-    f += '</div>';
+    var f = followCard();
 
     var cd = chData();
 
@@ -607,7 +673,8 @@
   }
   function cloudChanged() {
     var u = CLD.user();
-    if (!u) { if (store && store.cloud) useStore(localStore()); }
+    if (PV) { /* the preview stays until it is left; the right books are opened then */ }
+    else if (!u) { if (store && store.cloud) useStore(localStore()); }
     else if (CLD.booksKnown()) {
       var want = wantBook();
       if (want && !(store && store.cloud && store.bookId === want)) useStore(CLD.openStore(want, cloudFail));
@@ -615,7 +682,7 @@
       if (pendingJoin && !cloudBusy) { var code = pendingJoin; pendingJoin = ''; try { localStorage.removeItem('acct.join'); } catch (e) { /* private mode */ } joinBooks(code); }
     }
     navAvatar(); welcomeSync();
-    if (sheetState && sheetState.type === 'account') { var keptA = keepFields(); accountSheet(); putFields(keptA); } else settingsRefresh();
+    if (sheetState && sheetState.type === 'account') { var keptA = keepFields(); accountSheet(); putFields(keptA); } else if (sheetState && sheetState.type === 'group') groupRefresh(); else settingsRefresh();
     queueRender();
   }
   function cloudStart() {
@@ -626,7 +693,7 @@
     welcomeStart();
     CLD.init().then(function () { if (pendingJoin && !CLD.user()) showWelcome(); });
   }
-  function busy(what, p) { cloudBusy = what; if (sheetState && sheetState.type === 'account') accountSheet(); return p.then(function (v) { cloudBusy = ''; cloudChanged(); return v; }, function (e) { cloudBusy = ''; cloudChanged(); throw e; }); }
+  function busy(what, p) { cloudBusy = what; if (sheetState && sheetState.type === 'account') accountSheet(); else groupRefresh(); return p.then(function (v) { cloudBusy = ''; cloudChanged(); return v; }, function (e) { cloudBusy = ''; cloudChanged(); throw e; }); }
   /* A refusal that means the Firebase project is not fully set up yet: say which set-up step, in plain words */
   var cloudWhy = '';
   function cloudSetupMsg(e) {
@@ -646,7 +713,7 @@
   }
   function joinBooks(code) {
     busy('join', CLD.join(code)).then(function (id) { try { localStorage.setItem('acct.book', id); } catch (e) { /* private mode */ } toast(T('cl_joined')); closeSheet(); cloudChanged(); go('overview'); },
-      function (e) { var c = e && e.code; if (sheetState && sheetState.type === 'account') err('f-code', T(c === 'own-code' ? 'cl_own_code' : 'cl_bad_code')); else toast(T(c === 'own-code' ? 'cl_own_code' : 'cl_bad_code'), true); });
+      function (e) { var c = e && e.code, k = c === 'own-code' ? 'cl_own_code' : c === 'not-open' ? 'cl_code_later' : /unavailable|network/.test(c || '') ? 'cl_offline' : 'cl_bad_code'; if (sheetState && sheetState.type === 'account') err('f-code', T(k)); else toast(T(k), true, 6000); });
   }
   /* my company's books go into my account; what this device already holds goes with them */
   function startOwnBooks() {
@@ -657,7 +724,7 @@
       try { localStorage.setItem('acct.book', id); } catch (e) { /* private mode */ }
       cloudChanged();
       var recs = COLLS.reduce(function (n, c) { return n + (local[c] || []).filter(function (o) { return !o.demo; }).length; }, 0);
-      if (!recs && !(local.rems || []).length) return toast(T('cl_own_ready'));
+      if (!recs && !(local.rems || []).length && !(local.quotes || []).length && !((local.settings || {}).groups || []).length) return toast(T('cl_own_ready'));
       COLLS.forEach(function (c) { local[c] = (local[c] || []).filter(function (o) { return !o.demo; }); });
       local.log = (local.log || []).filter(function (l) { return !l.demo; });
       return importBooks(Object.assign({ app: 'accounting-app' }, local), true).then(function () {
@@ -850,12 +917,11 @@
       return '<button type="button" class="set-r tap" data-act="cl-open" data-id="' + esc(b.id) + '" aria-pressed="' + on + '"><span class="dot ' + (b.mine ? 'acc' : 'ink') + '">' + ic(b.mine ? 'proj' : 'lock') + '</span><span class="set-t"><b>' + esc(b.name || T('cl_books_unnamed')) + '</b><span class="d">' + h(b.mine ? 'cl_chip_owner' : 'cl_chip_viewer') + '</span></span>' + (on ? '<span class="vchip ok">' + ic('check') + h('cl_open_now') + '</span>' : '<span class="set-a">' + ic('chev') + '</span>') + '</button>';
     }).join('') + '</div></section>';
     if (!own) x += '<section class="set-g"><h3 class="set-h">' + h('cl_own_h') + '</h3><div class="menu"><button type="button" class="btn primary block" data-act="cl-own" style="justify-content:center"' + (cloudBusy ? ' disabled' : '') + '>' + h(cloudBusy === 'own' ? 'cl_working' : 'cl_own_btn') + '</button></div><p class="set-n">' + (n ? h('cl_own_note_n', n) : h('cl_own_note')) + '</p></section>';
-    if (own) {
-      var vs = own.viewers.map(function (v) { var i = own.memberInfo[v] || {}; return '<div class="set-r"><span class="set-l">' + esc(i.name || T('cl_someone')) + (i.email ? '<small>' + esc(i.email) + '</small>' : '') + '</span><span class="set-x"><button type="button" class="btn small" data-act="cl-remove" data-id="' + esc(v) + '">' + h('cl_remove') + '</button></span></div>'; }).join('');
-      x += '<section class="set-g"><h3 class="set-h">' + h('cl_invite_h') + '</h3><div class="set-c"><div class="set-r"><span class="set-l">' + h('cl_code') + '<small>' + h('cl_code_d') + '</small></span><span class="set-x"><b class="codebox num" id="cl-code">' + esc(own.joinCode) + '</b></span></div>' +
-        '<div class="set-r acts"><button type="button" class="btn small" data-act="cl-copy">' + h('cl_copy') + '</button><button type="button" class="btn small" data-act="cl-share">' + h('cl_share') + '</button><button type="button" class="btn small" data-act="cl-newcode"' + (cloudBusy ? ' disabled' : '') + '>' + h('cl_new_code') + '</button></div></div>' +
-        '<p class="set-n">' + h('cl_invite_note') + '</p>' +
-        '<h3 class="set-h">' + h('cl_viewers', own.viewers.length) + '</h3>' + (vs ? '<div class="set-c">' + vs + '</div>' : '<p class="set-n">' + h('cl_no_viewers') + '</p>') + '</section>';
+    if (own && cur && cur.mine) {   // groups belong to the books that are open, and only the owner's own books have them
+      x += '<section class="set-g"><h3 class="set-h">' + h('g_groups_h') + '</h3><div class="set-c">' + groups().map(function (g) {
+        var np = S.projects.filter(function (p) { return projGroup(p) === g.id; }).length, nv = groupPeople(g.id).length;
+        return '<button type="button" class="set-r tap" data-act="group" data-id="' + esc(g.id) + '"><span class="dot acc">' + ic('users') + '</span><span class="set-t"><b>' + esc(g.name) + '</b><span class="d">' + h('g_row_sub', np, nv) + '</span></span><span class="set-a">' + ic('chev') + '</span></button>';
+      }).join('') + '<button type="button" class="set-r tap" data-act="new-group"><span class="dot ink">' + ic('plus') + '</span><span class="set-t"><b>' + h('g_new') + '</b></span></button></div><p class="set-n">' + h('g_account_note') + '</p></section>';
     }
     x += '<section class="set-g"><h3 class="set-h">' + h('cl_join_h') + '</h3>' + fText('f-code', T('cl_join_label'), pendingJoin || '', { ph: 'ABC234', cls: 'codein' }) +
       '<div class="menu"><button type="button" class="btn block" data-act="cl-join" style="justify-content:center"' + (cloudBusy ? ' disabled' : '') + '>' + h(cloudBusy === 'join' ? 'cl_working' : 'cl_join_btn') + '</button></div></section>';
@@ -865,11 +931,108 @@
     if (hadNew) render();   // the "can now view" line on the overview has been seen
   }
 
+  /* ---------- groups ----------
+     Projects are put into groups, one group per boss. The list of groups is in the settings ({ id, name }); a
+     project carries groupId. Each group has its own invitation code: whoever signs in and enters it sees the
+     claims, the money received and the retention of that group's projects, and nothing else. */
+  function groups() { var g = S.settings && S.settings.groups; return Array.isArray(g) ? g.filter(function (x) { return x && typeof x.id === 'string' && x.id && typeof x.name === 'string' && x.name; }) : []; }
+  function groupName(id) { var g = id ? groups().filter(function (x) { return x.id === id; })[0] : null; return g ? g.name : ''; }
+  function projGroup(p) { return p && p.groupId && groupName(p.groupId) ? p.groupId : ''; }   // a project whose group was deleted counts as in no group
+  function setGroups(list) { S.settings = Object.assign({}, S.settings, { groups: list }); saveSetting({ groups: list }); }
+  function ownBook() { return CLD && store && store.cloud && !RO ? CLD.books().filter(function (b) { return b.mine; })[0] || null : null; }
+  function groupPeople(gid) { var b = ownBook(); return b ? b.viewers.filter(function (v) { return v.groups.indexOf(gid) >= 0; }) : []; }
+  function groupCodeOf(gid) { var b = ownBook(), c = (b && b.codes) || {}; return Object.keys(c).filter(function (k) { return c[k] === gid; })[0] || ''; }
+  /* what an invited person was given. null for the owner */
+  function lim() { return RO ? ((store && store.lim && store.lim()) || { known: false, groups: 0, costs: false }) : null; }
+  function seeCosts() { return !RO || !!lim().costs; }
+  function newGroup(name) { var g = { id: K.newId('g'), name: String(name).trim().slice(0, 40) }; setGroups(groups().concat([g])); return g; }
+  function groupNewSheet() {
+    openSheet({ type: 'groupnew', title: T('g_new'), focus: 'f-gname',
+      body: fText('f-gname', T('g_name'), '', { ph: T('g_name_ph') }) + '<p class="set-n">' + h('g_new_note') + '</p>',
+      onSubmit: function () {
+        var name = val('f-gname'); if (!name) return err('f-gname', T('g_e_name')); err('f-gname', '');
+        var g = newGroup(name); closeSheet(); toast(T('saved')); groupSheet(g.id);
+      } });
+  }
+  function groupSheet(gid) {
+    var g = groups().filter(function (x) { return x.id === gid; })[0]; if (!g) return closeSheet();
+    var own = ownBook(), code = groupCodeOf(gid), ppl = groupPeople(gid), x = '';
+    x += '<div class="set-c"><div class="set-r set-in" id="w-f-gname"><label class="set-l" for="f-gname">' + h('g_name') + '</label><input id="f-gname" type="text" maxlength="40" value="' + esc(g.name) + '" autocomplete="off"></div></div>';
+    x += '<section class="set-g"><h3 class="set-h">' + h('g_projects_h') + '</h3>' + (S.projects.length ? '<div class="set-c">' + S.projects.slice().sort(projSort).map(function (p) {
+      var on = projGroup(p) === gid, other = !on && projGroup(p) ? T('g_in_other', groupName(p.groupId)) : (p.client || '');
+      return '<button type="button" class="set-r tap gpick" role="switch" aria-checked="' + on + '" data-act="g-pick" data-id="' + esc(p.id) + '" data-g="' + esc(gid) + '"><span class="gck">' + ic('check') + '</span><span class="set-t"><b>' + esc(p.name) + '</b>' + (other ? '<span class="d">' + esc(other) + '</span>' : '') + '</span></button>';
+    }).join('') + '</div>' : '<p class="set-n">' + h('g_no_projects') + '</p>') + '</section>';
+    if (CLD) {
+      x += '<div class="menu pv-m"><button type="button" class="btn block" data-act="pv-start" data-id="' + esc(gid) + '" style="justify-content:center">' + ic('lock') + h('pv_btn') + '</button></div>';
+      x += '<section class="set-g"><h3 class="set-h">' + h('g_invite_h') + '</h3>';
+      if (!own) x += '<p class="set-n">' + h('g_need_signin') + '</p><div class="menu"><button type="button" class="btn block" data-act="account" style="justify-content:center">' + h('cl_account') + '</button></div>';
+      else if (own.v2 === false) x += '<p class="set-n warn">' + h('g_not_open') + '</p>';
+      else if (own.v2 !== true) x += '<p class="set-n">' + h('cl_working') + '</p>';
+      else {
+        x += '<div class="set-c">' + (code ? '<div class="set-r"><span class="set-l">' + h('cl_code') + '<small>' + h('cl_code_d') + '</small></span><span class="set-x"><b class="codebox num" id="cl-code">' + esc(code) + '</b></span></div>' +
+            '<div class="set-r acts"><button type="button" class="btn small" data-act="cl-copy" data-id="' + esc(gid) + '">' + h('cl_copy') + '</button><button type="button" class="btn small" data-act="cl-share" data-id="' + esc(gid) + '">' + h('cl_share') + '</button><button type="button" class="btn small" data-act="cl-newcode" data-id="' + esc(gid) + '"' + (cloudBusy ? ' disabled' : '') + '>' + h('cl_new_code') + '</button></div>'
+          : '<div class="set-r"><span class="set-l">' + h('cl_code') + '<small>' + h('g_code_none') + '</small></span><span class="set-x"><button type="button" class="btn small acc" data-act="g-code" data-id="' + esc(gid) + '"' + (cloudBusy ? ' disabled' : '') + '>' + h(cloudBusy === 'code' ? 'cl_working' : 'g_code_make') + '</button></span></div>') + '</div>' +
+          '<p class="set-n">' + h('g_invite_note') + '</p>';
+        x += '<h3 class="set-h">' + h('cl_viewers', ppl.length) + '</h3>' + (ppl.length ? ppl.map(function (v) {
+          return '<div class="set-c gperson"><div class="set-r"><span class="set-l">' + esc(v.name || T('cl_someone')) + (v.email ? '<small>' + esc(v.email) + '</small>' : '') + '</span><span class="set-x"><button type="button" class="btn small" data-act="cl-remove" data-id="' + esc(v.uid) + '" data-g="' + esc(gid) + '">' + h('cl_remove') + '</button></span></div>' +
+            '<div class="set-r"><span class="set-l">' + h('g_costs') + '<small>' + h('g_costs_d') + '</small></span><span class="set-x"><button type="button" class="swt" role="switch" aria-checked="' + (v.costs === true) + '" aria-label="' + h('g_costs') + '" data-act="g-costs" data-id="' + esc(v.uid) + '"><i></i></button></span></div></div>';
+        }).join('') : '<p class="set-n">' + h('cl_no_viewers') + '</p>');
+      }
+      x += '</section>';
+    }
+    x += '<div class="menu"><button type="button" class="btn danger block" data-act="g-del" data-id="' + esc(gid) + '" style="justify-content:center">' + h('g_del') + '</button></div>';
+    var rename = function () { var nm = val('f-gname'); if (nm && nm !== g.name) setGroups(groups().map(function (o) { return o.id === gid ? { id: o.id, name: nm.slice(0, 40) } : o; })); };
+    openSheet({ type: 'group', ctx: gid, title: g.name, submitLabel: T('done'), body: x,
+      onMount: function () { $('f-gname').addEventListener('change', function () { rename(); $('sheet-title').textContent = val('f-gname') || g.name; queueRender(); }); },
+      onSubmit: function () { rename(); closeSheet(); queueRender(); } });
+  }
+  /* ---------- preview: the owner looks at exactly what the boss of a group would see ----------
+     Built from the books that are open, with the same cut the cloud rules make: the projects of that group without
+     the owner-only fields, their claims and the money received, and the history of those. With costs: their bills
+     and payments and the names on them. Nothing is written anywhere while it shows. */
+  var PV = null, VP_FIELDS = ['name', 'client', 'contract', 'startDate', 'cpcDate', 'retPct', 'retCapPct', 'halfAtCpc', 'dlpMonths', 'termDays', 'createdAt'];
+  function previewStore(gid, costs, R) {
+    R = R || S;
+    var ids = {}, d = { parties: [], rems: [], quotes: [] };
+    d.projects = R.projects.filter(function (p) { return p.groupId === gid; }).map(function (p) { ids[p.id] = 1; var x = { id: p.id, groupId: gid }; VP_FIELDS.forEach(function (k) { if (p[k] !== undefined && p[k] !== null) x[k] = p[k]; }); return x; });
+    d.docs = clone(R.docs.filter(function (o) { return ids[o.projectId] && (costs || o.type === 'claim'); }));
+    d.pays = clone(R.pays.filter(function (o) { return ids[o.projectId] && (costs || o.dir === 'in'); }));
+    d.log = clone(R.log.filter(function (l) { var k = l.kind; return ids[(l.snap || {}).projectId] && (k === 'claim' || k === 'receive' || (costs && (k === 'bill' || k === 'pay'))); }));
+    if (costs) { var want = {}; d.docs.concat(d.pays).forEach(function (o) { if (o.partyId) want[o.partyId] = 1; }); d.parties = R.parties.filter(function (o) { return want[o.id]; }).map(function (o) { return { id: o.id, name: o.name, kind: o.kind }; }); }
+    var sets = { company: (R.settings || {}).company || '', currency: (R.settings || {}).currency || '' }, no = function () { return Promise.reject({ code: 'read-only' }); };
+    return { ro: true, preview: true, lim: function () { return { known: true, groups: 1, costs: !!costs }; },
+      start: function (onData, onSettings) { ALLC.forEach(function (c) { onData(c, d[c] || [], true); }); onSettings(sets); }, put: no, del: no, commit: no, setSettings: no };
+  }
+  function previewStart(gid, costs) {
+    var name = groupName(gid); if (!name || RO) return;
+    PV = { gid: gid, name: name, costs: !!costs, real: { projects: S.projects, parties: S.parties, docs: S.docs, pays: S.pays, log: S.log, settings: S.settings } };
+    var st = previewStore(gid, costs); closeSheet(); useStore(st); go('overview'); window.scrollTo(0, 0);
+  }
+  function previewCosts() { if (!PV) return; PV.costs = !PV.costs; var r = route(); useStore(previewStore(PV.gid, PV.costs, PV.real)); if (r.name !== route().name) render(); }
+  /* back to the real books */
+  function previewLeave(quiet) {
+    if (!PV) return; var gid = PV.gid; PV = null;
+    var want = CLD && CLD.user() && CLD.booksKnown() ? wantBook() : '';
+    useStore(want ? CLD.openStore(want, cloudFail) : localStore());
+    if (!quiet) { go('projects'); window.scrollTo(0, 0); }
+    return gid;
+  }
+  function groupRefresh() { if (sheetState && sheetState.type === 'group') { var kept = keepFields(); groupSheet(sheetState.ctx); if (sheetState && sheetState.type === 'group') putFields(kept); } }
+  function groupDelete(gid) {
+    var g = groups().filter(function (x) { return x.id === gid; })[0]; if (!g) return;
+    confirmSheet(T('g_del_named', g.name), T('g_del_text'), T('g_del'), function () {
+      var own = ownBook(), cut = own && own.v2 === true ? CLD.dropGroup(gid) : Promise.resolve();   // first nobody can see it any more, then the rest
+      return cut.then(function () {
+        return runAll(S.projects.filter(function (p) { return p.groupId === gid; }).map(function (p) { return function () { return save('projects', Object.assign({}, p, { groupId: '' })); }; }));
+      }).then(function () { setGroups(groups().filter(function (x) { return x.id !== gid; })); queueRender(); }, function (e) { cloudFail(e); throw e; });
+    }, T('g_del_done'));
+  }
+
   /* ---------- reminders and what shows under "To follow up" ---------- */
   var REPEATS = ['once', 'week', 'month', '3month', '6month', 'year'];
   var REP_STEP = { week: [0, 7], month: [1, 0], '3month': [3, 0], '6month': [6, 0], year: [12, 0] };
   var REP_RULE = { week: 'FREQ=WEEKLY', month: 'FREQ=MONTHLY', '3month': 'FREQ=MONTHLY;INTERVAL=3', '6month': 'FREQ=MONTHLY;INTERVAL=6', year: 'FREQ=YEARLY' };
-  var NOTIFY = ['claim', 'trigger', 'retention', 'bill', 'changes', 'rem'];
+  var NOTIFY = ['claim', 'trigger', 'retention', 'bill', 'changes', 'rem', 'tender'];
   function notifyOn(k) { var n = S.settings && S.settings.notify; return !(n && n[k] === false); }
   function remNext(r, after) {   /* the first date of this reminder that falls after the given day */
     var d = K.parseISO(r.date), st = REP_STEP[r.repeat]; if (!d || !st) return '';
@@ -886,8 +1049,9 @@
   function logSeen() { try { return Number(localStorage.getItem('acct.logseen')) || 0; } catch (e) { return 0; } }
   function changesNew() { var seen = logSeen(); return S.log.filter(function (l) { return (l.act === 'edit' || l.act === 'del') && l.at > seen; }); }
   function followList() {
-    var list = C.follow.filter(function (o) { return notifyOn(o.kind); }).map(function (o) { return Object.assign({ rank: o.level === 'late' ? 0 : 1 }, o); });
+    var list = C.follow.filter(function (o) { return notifyOn(o.kind) && (!RO || o.kind === 'claim' || o.kind === 'retention'); }).map(function (o) { return Object.assign({ rank: o.level === 'late' ? 0 : 1 }, o); });
     if (notifyOn('rem')) S.rems.forEach(function (r) { if (!K.parseISO(r.date)) return; var d = remDays(r); if (d >= -7) list.push({ kind: 'rem', rank: d >= 0 ? 0 : 1, level: d >= 0 ? 'late' : 'soon', days: d, amount: 0, rem: r }); });
+    if (!RO && notifyOn('tender')) tendersOpen().forEach(function (t) { if (!K.parseISO(t.date)) return; var d = tenderDays(t); if (d >= -3) list.push({ kind: 'tender', rank: d >= 0 ? 0 : 1, level: d >= 0 ? 'late' : 'soon', days: d, amount: K.num(t.amount), tender: t }); });
     var ch = notifyOn('changes') ? changesNew() : [], nv = notifyOn('viewer') ? viewersNew() : [];
     list.sort(function (a, b) { return (a.rank - b.rank) || (b.days - a.days) || (b.amount - a.amount); });
     if (ch.length) list.unshift({ kind: 'changes', n: ch.length });
@@ -899,11 +1063,13 @@
     if (!CLD || RO || !store || !store.cloud) return [];
     var own = CLD.books().filter(function (b) { return b.mine; })[0]; if (!own) return [];
     var seen = 0; try { seen = +localStorage.getItem('acct.viewerseen') || 0; } catch (e) { /* private mode */ }
-    return own.viewers.map(function (v) { return own.memberInfo[v] || {}; }).filter(function (i) { return (+i.joined || 0) > seen; }).map(function (i) { return i.name || i.email || T('cl_someone'); });
+    return own.viewers.filter(function (i) { return (+i.joined || 0) > seen; }).map(function (i) { return i.name || i.email || T('cl_someone'); });
   }
   function followRow(o) {
     if (o.kind === 'viewer') return '<div class="row" role="button" tabindex="0" data-act="account"><span class="dot acc">' + ic('users') + '</span><span class="main"><span class="t">' + h('fo_viewer', o.names.join(', ')) + '</span><span class="s">' + h('fo_viewer_sub') + '</span></span><span class="amt"><span class="btn small">' + h('b_view') + '</span></span></div>';
     if (o.kind === 'changes') return '<div class="row" role="button" tabindex="0" data-act="ledger-tab" data-tab="log"><span class="dot ret">' + ic('edit') + '</span><span class="main"><span class="t">' + h('fo_changes', o.n) + '</span><span class="s">' + h('fo_changes_sub') + '</span></span><span class="amt"><button class="btn small ret" data-act="ledger-tab" data-tab="log">' + h('b_view') + '</button></span></div>';
+    if (o.kind === 'tender') { var t = o.tender; return '<div ' + rowAttrs('edit-tender', t.id) + '><span class="dot acc">' + ic('flag') + '</span><span class="main"><span class="t">' + h('fo_tender', t.name) + '</span><span class="s">' + esc(t.client || 'Tender') + '</span><span class="chip ' + (o.level === 'late' ? 'out' : 'ret') + '">' + esc(tenderWhen(o.days)) + '</span></span>' +
+      '<span class="amt">' + (K.num(t.amount) > 0 ? '<b>' + money(t.amount) + '</b>' : '') + '<button class="btn small acc" data-act="tender-later" data-id="' + esc(t.id) + '">' + h('tq_later') + '</button></span></div>'; }
     var r = o.rem;
     return '<div ' + rowAttrs('edit-rem', r.id) + '><span class="dot acc">' + ic('bell') + '</span><span class="main"><span class="t">' + esc(r.title) + '</span><span class="s">' + esc(remSub(r)) + '</span><span class="chip ' + (o.level === 'late' ? 'out' : 'ret') + '">' + esc(lateText(o.days)) + '</span></span>' +
       '<span class="amt"><button class="btn small acc" data-act="rem-done" data-id="' + esc(r.id) + '">' + h('rem_done') + '</button></span></div>';
@@ -959,27 +1125,108 @@
     var due = C.retDue > 0 || C.retSoon > 0;
     var b = function (to, label, extra) { return '<button type="button" class="seg-b" data-act="nav" data-to="' + to + '" aria-pressed="' + (cur === to) + '">' + esc(label) + (extra || '') + '</button>'; };
     return '<div class="seg wide ptabs">' + b('projects', T('nav_projects'), '<span class="cnt">' + S.projects.length + '</span>') + b('retention', 'Retention', due ? '<i class="pip ret" title="' + h(C.retDue > 0 ? 'tab_ret_due' : 'tab_ret_soon') + '"></i>' : '') +
-      b('reminders', T('rem_tab'), remDue().length ? '<i class="pip ret"></i>' : (S.rems.length ? '<span class="cnt">' + S.rems.length + '</span>' : '')) + '</div>';
+      (RO ? '' : b('reminders', T('rem_tab'), remDue().length ? '<i class="pip ret"></i>' : (S.rems.length ? '<span class="cnt">' + S.rems.length + '</span>' : ''))) + '</div>';
+  }
+  function projSort(a, b) {
+    var o = { active: 0, done: 1, settled: 2 }, d = o[C.stats[a.id].status] - o[C.stats[b.id].status];
+    return d || ((b.startDate || '') < (a.startDate || '') ? -1 : 1);
+  }
+  function projCard(p) {
+    var s = C.stats[p.id], kv = function (k, v, cls) { return '<div><div class="k">' + h(k) + '</div><div class="v' + (cls ? ' ' + cls : '') + '">' + K.fmtNum(v) + '</div></div>'; };
+    var sub = [p.client ? esc(p.client) : '', p.startDate ? h('started', fdate(p.startDate)) : ''].filter(Boolean).join(' · ');
+    return '<div class="card pcard" role="button" tabindex="0" data-act="open-project" data-id="' + esc(p.id) + '"><div class="top"><div class="name">' + esc(p.name) + (sub ? '<div class="client">' + sub + '</div>' : '') + '</div>' + projStatusChip(s.status) + '</div>' +
+      '<div class="pc-mid"><div><span class="pc-pct num">' + s.claimedPct.toFixed(0) + '<small>%</small></span><span class="pc-cap">' + h('lg_claimed') + '</span></div><div class="pc-con"><span>' + h('lg_contract_sum') + '</span><b class="num">' + money(s.contract) + '</b></div></div>' +
+      progress(s) + '<div class="bar-legend"><span><i class="key got"></i>' + h('lg_got') + ' <b>' + K.fmtNum(s.received) + '</b></span><span><i class="key wait"></i>' + h('lg_wait') + ' <b>' + K.fmtNum(Math.max(0, s.claimed - (s.received - s.otherIn))) + '</b></span></div>' +
+      (!seeCosts() ? '' : '<div class="kv' + (RO ? '' : ' three') + '">' + kv('k_cost', s.cost) + kv('k_owe', s.payable, s.payable > 0.004 ? 'neg' : '') + (RO ? '' : kv('k_profit', s.profit, s.profit >= 0 ? 'pos' : 'neg')) + '</div>') + '</div>';   // profit is the owner's alone
   }
   function viewProjects() {
-    var x = projHead();
-    if (!S.projects.length) return x + '<div class="card">' + emptyBox('proj', h('no_project_hint')) + '</div>';
-    x += projTabs('projects');
-    var list = S.projects.slice().sort(function (a, b) {
-      var o = { active: 0, done: 1, settled: 2 }, d = o[C.stats[a.id].status] - o[C.stats[b.id].status];
-      return d || ((b.startDate || '') < (a.startDate || '') ? -1 : 1);
-    });
-    x += '<div class="pgrid">' + list.map(function (p) {
-      var s = C.stats[p.id];
-      var sub = [p.client ? esc(p.client) : '', p.startDate ? h('started', fdate(p.startDate)) : ''].filter(Boolean).join(' · ');
-      return '<div class="card pcard" role="button" tabindex="0" data-act="open-project" data-id="' + esc(p.id) + '"><div class="top"><div class="name">' + esc(p.name) + (sub ? '<div class="client">' + sub + '</div>' : '') + '</div>' + projStatusChip(s.status) + '</div>' +
-        '<div class="pc-mid"><div><span class="pc-pct num">' + s.claimedPct.toFixed(0) + '<small>%</small></span><span class="pc-cap">' + h('lg_claimed') + '</span></div><div class="pc-con"><span>' + h('lg_contract_sum') + '</span><b class="num">' + money(s.contract) + '</b></div></div>' +
-        progress(s) + '<div class="bar-legend"><span><i class="key got"></i>' + h('lg_got') + ' <b>' + K.fmtNum(s.received) + '</b></span><span><i class="key wait"></i>' + h('lg_wait') + ' <b>' + K.fmtNum(Math.max(0, s.claimed - (s.received - s.otherIn))) + '</b></span></div>' +
-        '<div class="kv three"><div><div class="k">' + h('k_cost') + '</div><div class="v">' + K.fmtNum(s.cost) + '</div></div><div><div class="k">' + h('k_owe') + '</div><div class="v' + (s.payable > 0.004 ? ' neg' : '') + '">' + K.fmtNum(s.payable) + '</div></div><div><div class="k">' + h('k_profit') + '</div><div class="v ' + (s.profit >= 0 ? 'pos' : 'neg') + '">' + K.fmtNum(s.profit) + '</div></div></div></div>';
-    }).join('') + '</div>';
+    var x = projHead(), gs = RO ? [] : groups(), list = S.projects.slice().sort(projSort), grid = function (l) { return '<div class="pgrid">' + l.map(projCard).join('') + '</div>'; };
+    if (RO) return list.length ? x + projTabs('projects') + grid(list) : x + '<div class="card">' + emptyBox('lock', h('ro_empty')) + '</div>';
+    if (!list.length && !gs.length) return x + (S.quotes.length || S.rems.length ? projTabs('projects') : '') + tenderCard() + '<div class="card">' + emptyBox('proj', h('no_project_hint')) + '</div>';
+    x += projTabs('projects') + tenderCard();
+    if (!gs.length) x += grid(list);
+    else {
+      var own = ownBook();
+      gs.forEach(function (g) {
+        var l = list.filter(function (p) { return projGroup(p) === g.id; }), nv = groupPeople(g.id).length;
+        x += '<div class="gsec" role="button" tabindex="0" data-act="group" data-id="' + esc(g.id) + '"><span class="gsec-i">' + ic('users') + '</span><b>' + esc(g.name) + '</b><span class="cnt">' + l.length + '</span><span class="gsec-r">' + (nv ? h('g_people_n', nv) : (own ? h('g_invite') : h('g_open'))) + ic('chev') + '</span></div>' +
+          (l.length ? grid(l) : '<p class="gsec-none">' + h('g_empty') + '</p>');
+      });
+      var rest = list.filter(function (p) { return !projGroup(p); });
+      if (rest.length) x += '<div class="gsec plain"><b>' + h('g_none') + '</b><span class="cnt">' + rest.length + '</span></div>' + grid(rest);
+    }
+    if (CLD || gs.length) x += gs.length ? '<div class="gadd"><button type="button" class="btn small ghost" data-act="new-group">' + ic('plus') + h('g_new') + '</button></div>'
+      : '<div class="card slim" role="button" tabindex="0" data-act="new-group"><span class="dot acc">' + ic('users') + '</span><span class="main"><span class="t">Group</span><span class="s">' + h('g_hint') + '</span></span><span class="btn small">' + h('g_new_plus') + '</span></div>';
     var co = C.company;
     if (co.paid > 0 || co.billed > 0) x += '<div class="card">' + sec(T('company_cost_long')) + '<div class="card-body"><div class="kv"><div><div class="k">' + h('paid') + '</div><div class="v">' + money(co.paid) + '</div></div><div><div class="k">' + h('not_paid') + '</div><div class="v">' + money(co.payable) + '</div></div></div></div></div>';
     return x;
+  }
+
+  /* ---------- tenders ----------
+     A job that was priced and sent, and is not a project yet. It counts in no total. It has a day to ask the client
+     again; when it is won, one tap turns it into a project (name, client and amount go over), and when it is not, it
+     is put aside. Kept with the reminders in storage (marked q), so only the owner ever reads them. */
+  function addDays(d, n) { var x = K.parseISO(d) || K.parseISO(K.todayISO()); return K.todayISO(new Date(x.getFullYear(), x.getMonth(), x.getDate() + n)); }
+  function tenderOpen(t) { return t.status !== 'won' && t.status !== 'lost'; }
+  function tendersOpen() { return S.quotes.filter(tenderOpen).sort(function (a, b) { return (a.date || '9') < (b.date || '9') ? -1 : (a.date || '9') > (b.date || '9') ? 1 : (a.createdAt || 0) - (b.createdAt || 0); }); }
+  function tenderDays(t) { return K.daysBetween(t.date, C.today); }   /* positive: the day to ask has passed */
+  function tenderWhen(d) { return d > 0 ? T('tq_over', d) : d === 0 ? T('tq_today') : T('tq_in', -d); }
+  function tenderRow(t) {
+    var open = tenderOpen(t), d = open && K.parseISO(t.date) ? tenderDays(t) : null;
+    var chip = !open ? '<span class="chip ' + (t.status === 'won' ? 'in' : '') + '">' + h('tq_s_' + t.status) + '</span>' : d === null ? '' : '<span class="chip ' + (d >= 0 ? 'out' : (d >= -3 ? 'ret' : '')) + '">' + esc(T('tq_ask', fdate(t.date)) + ' · ' + tenderWhen(d)) + '</span>';
+    var sub = [t.client || '', t.sentDate ? T('tq_sent_on', fdate(t.sentDate)) : ''].filter(Boolean).join(' · ');
+    return '<div ' + rowAttrs('edit-tender', t.id) + '><span class="dot ' + (open ? 'acc' : (t.status === 'won' ? 'in' : '')) + '">' + ic(t.status === 'won' ? 'check' : 'flag') + '</span><span class="main"><span class="t">' + esc(t.name) + '</span>' + (sub ? '<span class="s">' + esc(sub) + '</span>' : '') + '<span class="chips">' + chip + ' ' + undoChip(t) + '</span></span>' +
+      '<span class="amt">' + (K.num(t.amount) > 0 ? '<b>' + money(t.amount) + '</b>' : '') + (d !== null && d >= 0 ? '<button class="btn small acc" data-act="tender-later" data-id="' + esc(t.id) + '">' + h('tq_later') + '</button>' : '') + '</span></div>';
+  }
+  function tenderCard() {
+    if (RO) return '';
+    if (!S.quotes.length) return '<div class="card slim" role="button" tabindex="0" data-act="new-tender"><span class="dot acc">' + ic('flag') + '</span><span class="main"><span class="t">Tender</span><span class="s">' + h('tq_hint') + '</span></span><span class="btn small">' + h('tq_new_plus') + '</span></div>';
+    var open = tendersOpen(), old = S.quotes.filter(function (t) { return !tenderOpen(t); }).sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+    var show = ui.tAll ? open : open.slice(0, 3);
+    var x = '<div class="card tq">' + sec('Tender', open.length, '<button class="link" data-act="new-tender">' + h('tq_new_plus') + '</button>') + (open.length ? '<div class="rows">' + show.map(tenderRow).join('') + '</div>' : '<p class="tq-none">' + h('tq_none_open') + '</p>');
+    if (open.length > 3) x += '<button type="button" class="more-btn" data-act="tender-all">' + h(ui.tAll ? 'tq_less' : 'tq_all', open.length) + '</button>';
+    if (old.length) x += '<button type="button" class="more-btn' + (ui.tOld ? ' on' : '') + '" data-act="tender-old" aria-expanded="' + !!ui.tOld + '">' + h('tq_old', old.length) + ic('chev') + '</button>' + (ui.tOld ? '<div class="rows old">' + old.map(tenderRow).join('') + '</div>' : '');
+    return x + '</div>';
+  }
+  function tenderForm(ctx) {
+    ctx = ctx || {};
+    var e = ctx.id ? byId('quotes', ctx.id) : null, n = !e;
+    var t = e || { name: '', client: '', amount: '', sentDate: K.todayISO(), date: addDays(K.todayISO(), 7), status: 'open', note: '' };
+    var open = tenderOpen(t), proj = C.projById[t.projectId], id = e ? esc(e.id) : '';
+    var acts = n ? '' : open ? '<div class="two tq-acts"><button type="button" class="btn in block" data-act="tender-won" data-id="' + id + '">' + ic('check') + h('tq_won_btn') + '</button><button type="button" class="btn block" data-act="tender-lost" data-id="' + id + '">' + h('tq_lost_btn') + '</button></div>'
+      : '<div class="menu tq-acts">' + (proj ? '<button type="button" class="btn block" data-act="open-project" data-id="' + esc(proj.id) + '" style="justify-content:center">' + h('tq_see_project') + '</button>' : '') + (t.status === 'lost' || !proj ? '<button type="button" class="btn block" data-act="tender-reopen" data-id="' + id + '" style="justify-content:center">' + h('tq_reopen') + '</button>' : '') + '</div>';
+    openSheet({
+      type: 'tender', ctx: ctx, title: T(n ? 'tq_new' : 'tq_edit'), focus: n ? 'f-name' : '',
+      body: (open ? '' : '<div class="banner"><span class="grow">' + h(t.status === 'won' ? 'tq_is_won' : 'tq_is_lost') + '</span></div>') +
+        fText('f-name', T('tq_name'), t.name, { ph: T('tq_name_ph') }) + fText('f-client', T('pf_client_short'), t.client) +
+        '<div class="two">' + fMoney('f-amount', T('tq_amount'), t.amount) + fDate('f-sent', T('tq_sent'), t.sentDate) + '</div>' +
+        (open ? fDate('f-date', T('tq_follow'), t.date, T('tq_follow_help')) + '<div class="qk"><button type="button" class="btn small ghost" data-act="tender-in" data-v="7">' + h('tq_in_1w') + '</button><button type="button" class="btn small ghost" data-act="tender-in" data-v="14">' + h('tq_in_2w') + '</button></div>' : '') +
+        fText('f-note', T('note'), t.note) + acts,
+      onSubmit: function () {
+        var name = val('f-name'); if (!name) return err('f-name', T('tq_e_name')); err('f-name', '');
+        var amount = val('f-amount') === '' ? 0 : needMoney('f-amount', true); if (amount === null) return;
+        var sent = val('f-sent'); if (sent && !K.parseISO(sent)) return err('f-sent', T('e_date')); err('f-sent', '');
+        var date = open ? val('f-date') : ''; if (date && !K.parseISO(date)) return err('f-date', T('e_date'));
+        var o = Object.assign({}, e || {}, { id: e ? e.id : K.newId('q'), q: 1, name: name.slice(0, 120), title: 'Tender · ' + name.slice(0, 100), client: val('f-client'), amount: amount, sentDate: sent, date: date, status: open ? 'open' : t.status, note: val('f-note') });
+        submitting(save('quotes', o), n ? ['quotes', o.id] : null);
+      },
+      onDelete: n ? null : function () { delAsk(e, T('tq_del'), T('del_text'), function () { return remove('quotes', e.id); }); }
+    });
+  }
+  /* what is in the open tender form right now, so "Won" carries over what was just typed */
+  function tenderNow(t) {
+    if (!(sheetState && sheetState.type === 'tender' && sheetState.ctx && sheetState.ctx.id === t.id)) return t;
+    var a = K.parseMoney(val('f-amount'));
+    return Object.assign({}, t, { name: val('f-name') || t.name, client: val('f-client'), amount: val('f-amount') === '' ? 0 : (isNaN(a) || a < 0 ? t.amount : a), note: val('f-note') });
+  }
+  function tenderWon(id) {
+    var t = byId('quotes', id); if (!t) return; t = tenderNow(t);
+    closeSheet(); projectForm(undefined, { tender: id, tenderNow: t, values: { name: t.name, client: t.client || '', contract: K.num(t.amount) > 0 ? t.amount : '' } });
+  }
+  function tenderSet(id, patch, msg) {
+    var t = byId('quotes', id); if (!t) return;
+    var o = Object.assign({}, tenderNow(t), patch); o.title = 'Tender · ' + String(o.name).slice(0, 100);
+    save('quotes', o).then(function () { if (sheetState && sheetState.type === 'tender') closeSheet(); if (msg) toast(msg, false, 4000); }, function () { /* toast already shown */ });
   }
 
   function docRow(d, opt) {
@@ -1012,7 +1259,7 @@
     x += '<div class="rsum"><div class="rsum-top"><div><span class="k">' + h('ret_open') + '</span><b class="num amber">' + money(sch.outstanding) + '</b></div><div class="r"><span class="k">' + h('ret_held') + '</span><b class="num">' + K.fmtNum(sch.held) + '</b></div></div>' +
       '<div class="track ret"><i class="got" style="width:' + Math.min(100, backPct).toFixed(1) + '%"></i></div><div class="bar-legend"><span><i class="key" style="background:var(--ret)"></i>' + h('ret_back') + ' <b>' + K.fmtNum(sch.received) + '</b></span></div></div>';
     if (sch.waiting) {
-      x += '<div class="note"><span class="grow">' + h('ret_need_cpc') + '</span><button class="btn small" data-act="edit-project" data-id="' + esc(p.id) + '">' + h('ret_fill_cpc') + '</button></div>';
+      x += '<div class="note"><span class="grow">' + h('ret_need_cpc') + '</span>' + (RO ? '' : '<button class="btn small" data-act="edit-project" data-id="' + esc(p.id) + '">' + h('ret_fill_cpc') + '</button>') + '</div>';
     } else {
       x += '<div class="tl">' + sch.releases.map(function (o) {
         var two = sch.releases.length > 1;
@@ -1023,7 +1270,7 @@
           '<div class="tl-s">' + esc(lab) + (o.received > 0 && o.status !== 'paid' ? ' · ' + h('got_n', K.fmtNum(o.received)) : '') + '</div><div class="tl-f">' + chip + cal + '</div></div></div>';
       }).join('') + '</div>';
     }
-    if (sch.outstanding > 0) x += '<button class="btn ret block' + (compact ? '' : '') + '" data-act="receive-ret" data-id="' + esc(p.id) + '">' + h('b_ret_long') + '</button>';
+    if (sch.outstanding > 0 && !RO) x += '<button class="btn ret block' + (compact ? '' : '') + '" data-act="receive-ret" data-id="' + esc(p.id) + '">' + h('b_ret_long') + '</button>';
     return x;
   }
   function profitCard(s) {
@@ -1042,14 +1289,16 @@
     if (!p) return head(T('p_missing'), '', '', 'projects') + '<div class="card">' + emptyBox('proj', h('maybe_deleted')) + '</div>';
     var s = C.stats[id];
     var sub = [p.client ? esc(p.client) : '', p.startDate ? h('started', fdate(p.startDate)) : '', p.cpcDate ? h('completed', fdate(p.cpcDate)) : ''].filter(Boolean).join(' · ');
+    if (!RO && projGroup(p)) sub = esc(T('g_is', groupName(p.groupId))) + (sub ? ' · ' + sub : '');
     var x = head(p.name, sub, '<button class="icon-btn" data-act="edit-project" data-id="' + esc(id) + '" aria-label="' + h('edit') + '">' + ic('edit') + '</button>', 'projects');
     var ofC = function (n) { return s.contract > 0 ? ' · ' + Math.max(0, Math.min(100, n / s.contract * 100)).toFixed(0) + '%' : ''; };   // each line of the card says what part of the contract it is
     x += '<div class="card phero"><div class="top"><span class="k">' + h('lg_contract_sum') + '</span>' + projStatusChip(s.status) + '</div><div class="phero-val num">' + big(s.contract) + '</div>' +
       progress(s) + '<div class="bar-legend">' + '<span><i class="key got"></i>' + h('lg_got') + ' <b>' + K.fmtNum(s.received - s.otherIn) + '</b>' + ofC(s.received - s.otherIn) + '</span><span><i class="key wait"></i>' + h('lg_claimed') + ' <b>' + K.fmtNum(s.claimed) + '</b>' + ofC(s.claimed) + '</span><span><i class="key rest"></i>' + h('lg_unclaimed') + ' <b>' + K.fmtNum(s.unclaimed) + '</b>' + ofC(s.unclaimed) + '</span></div></div>';
+    var costs = seeCosts();   // an invited person sees cost only when the owner switched it on, and never the profit
     x += '<div class="tiles">' + tile('in', T('pt_received'), s.received, '') +
       tile('acc', T('k_recv'), s.receivable, '', '', 'clock') +
-      tile('out', T('k_cost'), s.cost, T('pt_cost_hint', K.fmtNum(s.paid), K.fmtNum(s.payable))) +
-      tile(s.profit >= 0 ? 'in' : 'out', T('pc_profit'), s.profit, T('pt_profit_hint', String(K.r2(s.sharePct)), K.fmtNum(s.share)), '', 'coins') + '</div>';
+      (costs ? tile('out', T('k_cost'), s.cost, T('pt_cost_hint', K.fmtNum(s.paid), K.fmtNum(s.payable))) : '') +
+      (RO ? (costs ? tile('ret', 'Retention', s.retOutstanding, T('ret_open')) : '') : tile(s.profit >= 0 ? 'in' : 'out', T('pc_profit'), s.profit, T('pt_profit_hint', String(K.r2(s.sharePct)), K.fmtNum(s.share)), '', 'coins')) + '</div>';
 
     var claims = S.docs.filter(function (d) { return d.projectId === id && d.type === 'claim'; }).sort(byDateDesc);
     var bills = S.docs.filter(function (d) { return d.projectId === id && d.type === 'bill'; }).sort(byDateDesc);
@@ -1070,10 +1319,11 @@
     var pk = Object.keys(by).sort(function (a, b) { return by[b].inn - by[a].inn; });
     var who = '<div class="card">' + sec(T('c_who')) + (pk.length ? '<div class="rows">' + pk.map(function (k) {
       var party = C.partyById[k], v = by[k], bal = K.r2(v.inn - v.out), pp = v.inn > 0 ? Math.min(100, v.out / v.inn * 100) : 0;
-      return '<div ' + (party ? rowAttrs('open-party', k) : 'class="row"') + '>' + avatar(party ? party.name : '·', party && party.kind) + '<span class="main"><span class="t">' + esc(party ? party.name : T('no_party_cost')) + '</span><span class="s">' + esc(party ? kindName(party.kind) + ' · ' : '') + h('paid_pct', pp.toFixed(0)) + '</span><span class="mini"><i class="in" style="width:' + pp.toFixed(1) + '%"></i></span></span><span class="amt"><b class="' + (bal > 0.004 ? 'neg' : '') + '">' + money(bal) + '</b><span>' + h('balance') + '</span></span></div>';
+      return '<div ' + (party && !RO ? rowAttrs('open-party', k) : 'class="row"') + '>' + avatar(party ? party.name : '·', party && party.kind) + '<span class="main"><span class="t">' + esc(party ? party.name : T('no_party_cost')) + '</span><span class="s">' + esc(party ? kindName(party.kind) + ' · ' : '') + h('paid_pct', pp.toFixed(0)) + '</span><span class="mini"><i class="in" style="width:' + pp.toFixed(1) + '%"></i></span></span><span class="amt"><b class="' + (bal > 0.004 ? 'neg' : '') + '">' + money(bal) + '</b><span>' + h('balance') + '</span></span></div>';
     }).join('') + '</div>' : emptyBox('users', h('c_cost_none'))) + '</div>';
-    var right = profitCard(s) + card(T('c_bills'), bills.length, '<button class="btn small" data-act="new-bill" data-id="' + esc(id) + '">' + h('c_bill_add') + '</button>', bills.map(function (d) { return docRow(d); }).join(''), 'c_bills_none', 'bill') +
+    var right = (RO ? '' : profitCard(s)) + card(T('c_bills'), bills.length, '<button class="btn small" data-act="new-bill" data-id="' + esc(id) + '">' + h('c_bill_add') + '</button>', bills.map(function (d) { return docRow(d); }).join(''), 'c_bills_none', 'bill') +
       card(T('c_out'), pout.length, '<button class="btn small out" data-act="pay" data-id="' + esc(id) + '">' + h('c_out_add') + '</button>', pout.map(function (o) { return payRow(o); }).join(''), 'c_out_none', 'up') + who;
+    if (!costs) return x + '<div class="stack">' + left + '</div>';
     return x + '<div class="cols"><div class="stack">' + left + '</div><div class="stack">' + right + '</div></div>';
   }
 
@@ -1094,7 +1344,7 @@
         return hit([p.note, doc && doc.ref, party && party.name, proj && proj.name, payLabel(p), p.amount]);
       }).sort(byDateDesc);
       var tin = 0, tout = 0; list.forEach(function (p) { if (p.dir === 'in') tin += K.num(p.amount); else tout += K.num(p.amount); });
-      var x = sumStrip([[h('in'), K.fmtNum(tin), 'pos'], [h('out'), K.fmtNum(tout), 'neg'], [h('diff'), K.fmtNum(tin - tout)]]) + '<div class="count-line">' + h('n_entries', list.length) + '</div>';
+      var x = sumStrip(seeCosts() ? [[h('in'), K.fmtNum(tin), 'pos'], [h('out'), K.fmtNum(tout), 'neg'], [h('diff'), K.fmtNum(tin - tout)]] : [[h('in'), K.fmtNum(tin), 'pos']]) + '<div class="count-line">' + h('n_entries', list.length) + '</div>';
       if (!list.length) return x + '<div class="card">' + emptyBox('swap', h('none_match')) + '</div>';
       var rows = '', lastM = '';
       list.forEach(function (p) {
@@ -1116,13 +1366,15 @@
     return y + '<div class="card"><div class="rows">' + docs.map(function (d) { return docRow(d, { showProject: true }); }).join('') + '</div></div>';
   }
   function viewLedger() {
+    var costs = seeCosts(); if (!costs && ui.ledgerTab === 'bill') ui.ledgerTab = 'cash';
+    if (!costs) { if (ui.ledgerTab === 'cash') ui.dir = 'all'; if (ui.proj === '__co') ui.proj = 'all'; }
     if (ui.ledgerTab === 'cash' && ui.dir === 'open') ui.dir = 'all';
     if (ui.ledgerTab !== 'cash' && ui.dir !== 'open') ui.dir = 'all';
     var x = head(T('nav_ledger'), '', gearBtn());
-    x += seg('ledger-tab', ui.ledgerTab, [['cash', T('lt_cash')], ['claim', 'Claim'], ['bill', T('bills')], ['log', T('lt_log')]], 'wide');
+    x += seg('ledger-tab', ui.ledgerTab, [['cash', T(costs ? 'lt_cash' : 'c_in')], ['claim', 'Claim']].concat(costs ? [['bill', T('bills')]] : []).concat([['log', T('lt_log')]]), 'wide');
     x += '<div class="filters"><div class="search">' + ic('search') + '<input id="q" type="search" placeholder="' + h('search_ph') + '" value="' + esc(ui.q) + '" aria-label="' + h('search') + '"></div>' +
-      '<div class="filters-2">' + (ui.ledgerTab === 'log' ? seg('log-f', ui.logf, [['all', T('all')], ['add', T('lg_a_add')], ['edit', T('lg_a_edit')], ['del', T('lg_a_del')]]) : ui.ledgerTab === 'cash' ? seg('ledger-dir', ui.dir, [['all', T('all')], ['in', T('in')], ['out', T('out')]]) : seg('ledger-dir', ui.dir, [['all', T('all')], ['open', T(ui.ledgerTab === 'claim' ? 'lf_open_claim' : 'lf_open_bill')]])) +
-      '<select id="fproj" aria-label="Project"><option value="all">' + h('all_projects') + '</option>' + S.projects.map(function (p) { return '<option value="' + esc(p.id) + '"' + (ui.proj === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '<option value="__co"' + (ui.proj === '__co' ? ' selected' : '') + '>' + h('company_cost') + '</option></select></div></div>';
+      '<div class="filters-2">' + (ui.ledgerTab === 'log' ? seg('log-f', ui.logf, [['all', T('all')], ['add', T('lg_a_add')], ['edit', T('lg_a_edit')], ['del', T('lg_a_del')]]) : ui.ledgerTab === 'cash' ? (costs ? seg('ledger-dir', ui.dir, [['all', T('all')], ['in', T('in')], ['out', T('out')]]) : '') : seg('ledger-dir', ui.dir, [['all', T('all')], ['open', T(ui.ledgerTab === 'claim' ? 'lf_open_claim' : 'lf_open_bill')]])) +
+      '<select id="fproj" aria-label="Project"><option value="all">' + h('all_projects') + '</option>' + S.projects.map(function (p) { return '<option value="' + esc(p.id) + '"' + (ui.proj === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + (RO ? '' : '<option value="__co"' + (ui.proj === '__co' ? ' selected' : '') + '>' + h('company_cost') + '</option>') + '</select></div></div>';
     return x + '<div id="ledger-list" class="stack">' + ledgerList() + '</div>';
   }
 
@@ -1278,6 +1530,9 @@
     var p = id ? C.projById[id] : null, n = !p;
     p = Object.assign({ name: '', client: '', contract: '', startDate: K.todayISO(), retPct: 10, retCapPct: 5, cpcDate: '', dlpMonths: 6, halfAtCpc: true, termDays: 30, sharePct: 5, note: '' }, p || {}, (pre && pre.values) || {});
     var loaNote = pre && pre.loaNote ? pre.loaNote : (p.loaNote || '');
+    var won = pre && pre.tender ? pre.tender : '', gs = groups(), hasGroup = gs.length > 0 || !!CLD;
+    var groupF = !hasGroup ? '' : fSelect('f-group', T('g_field'), [['', T('g_none')]].concat(gs.map(function (g) { return [g.id, g.name]; })).concat([['__new', T('g_new_opt')]]), projGroup(p), T('g_field_help')) +
+      '<div id="newgroup" hidden>' + fText('f-newgroup', T('g_name'), '', { ph: T('g_name_ph') }) + '</div>';
     var rules = fDate('f-cpc', T('pf_cpc'), p.cpcDate, T('pf_cpc_help')) +
       '<div class="two">' + fText('f-retpct', T('pf_retpct'), p.retPct, { mode: 'decimal' }) + fText('f-retcap', T('pf_retcap'), p.retCapPct, { mode: 'decimal', help: T('pf_retcap_help') }) + '</div><div class="cf-sum" id="pf-cap"></div>' +
       '<div class="two">' + fText('f-dlp', T('pf_dlp'), p.dlpMonths, { mode: 'numeric', help: T('pf_dlp_help') }) + fText('f-term', T('pf_term'), p.termDays, { mode: 'numeric' }) + '</div>' +
@@ -1286,20 +1541,30 @@
       fMoney('f-trigger', T('pf_trigger'), K.num(p.triggerAmount) > 0 ? p.triggerAmount : '', T('pf_trigger_help'));
     openSheet({
       type: 'project', ctx: id || '', title: T(n ? 'pf_new' : 'pf_edit'), focus: n && !pre ? 'f-name' : '',
-      body: (pre ? '<div class="banner"><span class="grow">' + h('loa_filled') + '</span></div>' : '<button type="button" class="btn block" data-act="loa" data-id="' + esc(id || '') + '">' + ic('scan') + ' ' + h('loa_btn_long') + '</button>') +
-        fText('f-name', T('pf_name'), p.name) + fText('f-client', T('pf_client'), p.client) + fMoney('f-contract', T('lg_contract_sum'), p.contract, T('pf_contract_help')) + fDate('f-start', T('pf_start'), p.startDate) +
-        '<details class="more"' + (n && !pre ? '' : ' open') + '><summary>' + h(n ? 'pf_rules_new' : 'pf_rules') + '</summary><div class="inner">' + rules + '</div></details>' +
+      body: (won ? '<div class="banner"><span class="grow">' + h(hasGroup ? 'tq_filled_g' : 'tq_filled') + '</span></div>' : pre ? '<div class="banner"><span class="grow">' + h('loa_filled') + '</span></div>' : '<button type="button" class="btn block" data-act="loa" data-id="' + esc(id || '') + '">' + ic('scan') + ' ' + h('loa_btn_long') + '</button>') +
+        fText('f-name', T('pf_name'), p.name) + fText('f-client', T('pf_client'), p.client) + fMoney('f-contract', T('lg_contract_sum'), p.contract, T('pf_contract_help')) + fDate('f-start', T('pf_start'), p.startDate) + groupF +
+        '<details class="more"' + (n && (!pre || won) ? '' : ' open') + '><summary>' + h(n ? 'pf_rules_new' : 'pf_rules') + '</summary><div class="inner">' + rules + '</div></details>' +
         fText('f-note', T('note'), p.note),
-      onMount: capNote,
+      onMount: function () { capNote(); var g = $('f-group'); if (g) g.addEventListener('change', function () { $('newgroup').hidden = g.value !== '__new'; if (g.value === '__new') { try { $('f-newgroup').focus(); } catch (e) { /* ignore */ } } }); },
       onSubmit: function () {
         var name = val('f-name'); if (!name) return err('f-name', T('e_pname')); err('f-name', '');
+        var gid = p.groupId || '';
+        if ($('f-group')) {
+          gid = val('f-group');
+          if (gid === '__new') { if (!val('f-newgroup')) return err('f-newgroup', T('g_e_name')); err('f-newgroup', ''); }
+          else if (gid && !groupName(gid)) gid = '';
+        }
         var contract = val('f-contract') === '' ? 0 : needMoney('f-contract', true); if (contract === null) return;
         var cpc = val('f-cpc'); if (cpc && !K.parseISO(cpc)) return err('f-cpc', T('e_date'));
         var pct = function (i, d) { var t = val(i); if (t === '') return d; var o = Number(t); return isFinite(o) && o >= 0 ? o : d; };
         var trig = val('f-trigger') === '' ? 0 : needMoney('f-trigger', true); if (trig === null) return;
-        var o = Object.assign({}, p, { id: p.id || K.newId('p'), name: name, client: val('f-client'), contract: contract, startDate: val('f-start'), cpcDate: cpc,
+        if (gid === '__new') gid = newGroup(val('f-newgroup')).id;
+        var o = Object.assign({}, p, { id: p.id || K.newId('p'), name: name, client: val('f-client'), groupId: gid, contract: contract, startDate: val('f-start'), cpcDate: cpc,
           retPct: Math.min(100, pct('f-retpct', 0)), retCapPct: Math.min(100, pct('f-retcap', 0)), dlpMonths: Math.round(pct('f-dlp', 0)), termDays: Math.round(pct('f-term', 0)), halfAtCpc: $('f-half').checked, sharePct: Math.min(100, pct('f-share', 5)), triggerAmount: trig, note: val('f-note'), loaNote: loaNote });
-        submitting(save('projects', o).then(function () { if (n) go('p-' + o.id); }));
+        submitting(save('projects', o).then(function () {
+          var t = won ? byId('quotes', won) : null;   // the tender it came from is marked won, and no longer asks to be followed up
+          if (t) return save('quotes', Object.assign({}, pre.tenderNow || t, { status: 'won', projectId: o.id, date: '' }));
+        }).then(function () { if (n) go('p-' + o.id); }));
       },
       onDelete: n ? null : function () {
         var nd = S.docs.filter(function (d) { return d.projectId === id; }), np = S.pays.filter(function (o) { return o.projectId === id; });
@@ -1593,7 +1858,7 @@
   function addMenu() {
     var item = function (act, cls, icon, t, d) { return '<button type="button" class="mi" data-act="' + act + '"><span class="dot ' + cls + '">' + ic(icon) + '</span><span><b>' + h(t) + '</b><span class="d">' + h(d) + '</span></span></button>'; };
     openSheet({ title: T('add_entry'), body: '<div class="menu">' + item('receive', 'in', 'down', 'm_receive', 'm_receive_d') + item('pay', 'out', 'up', 'm_pay', 'm_pay_d') + item('new-claim', 'acc', 'doc', 'm_claim', 'm_claim_d') +
-      item('new-bill', 'ink', 'bill', 'm_bill', 'm_bill_d') + item('new-project', 'ink', 'proj', 'm_project', 'm_project_d') + item('new-rem', 'acc', 'bell', 'm_rem', 'm_rem_d') + item('loa', 'ink', 'scan', 'm_loa', 'm_loa_d') + '</div>' });
+      item('new-bill', 'ink', 'bill', 'm_bill', 'm_bill_d') + item('new-project', 'ink', 'proj', 'm_project', 'm_project_d') + item('new-tender', 'acc', 'flag', 'm_tender', 'm_tender_d') + item('new-rem', 'acc', 'bell', 'm_rem', 'm_rem_d') + item('loa', 'ink', 'scan', 'm_loa', 'm_loa_d') + '</div>' });
   }
   function settingsSheet() {
     var st = S.settings || {}, th = themePref();
@@ -1606,7 +1871,7 @@
     var tap = function (act, icon, cls, title, sub, right) { return '<button type="button" class="set-r tap" data-act="' + act + '">' + tapIn(icon, cls, title, sub, right) + '</button>'; };
     openSheet({
       type: 'settings', title: T('settings'), submitLabel: T('done'),
-      body: (CLD ? grp('cl_account', accountRow()) : '') + grp('set_g_company',
+      body: (CLD && !PV ? grp('cl_account', accountRow()) : '') + grp('set_g_company',
           inp('f-company', T('set_company_s'), st.company || '', { ph: T('app_name') }) +
           inp('f-currency', T('set_currency'), st.currency || 'RM', { cls: 'num' }) +
           inp('f-trigger', T('set_trigger_s') + ' (' + cur() + ')', K.num(st.triggerAmount) > 0 ? K.fmtNum(st.triggerAmount) : '', { mode: 'decimal', ph: '0.00', cls: 'num' }),
@@ -1622,7 +1887,7 @@
           tap('export-xlsx', 'sheet', 'in', 'set_export_xlsx', 'set_export_xlsx_d') +
           tap('export-cash', 'swap', 'acc', 'set_export_cash', 'set_export_cash_d') +
           tap('export-docs', 'doc', 'acc', 'set_export_docs', 'set_export_docs_d') +
-          tap('backup-save', 'dl', 'ink', 'set_backup_save', 'set_backup_save_d') +
+          (RO ? '' : tap('backup-save', 'dl', 'ink', 'set_backup_save', 'set_backup_save_d')) +
           (RO ? '' : '<label class="set-r tap" for="f-restore">' + tapIn('ul', 'ink', 'set_backup_load', 'set_backup_load_d') + '</label><input id="f-restore" type="file" accept="application/json,.json" hidden>'),
           note(inClaude ? 'set_where_text' : RO ? 'set_where_ro' : store && store.cloud ? 'set_where_cloud' : 'set_where_local')) +
         grp('set_g_about',
@@ -1798,11 +2063,19 @@
     return rows;
   }
   function projectTable() {
-    var rows = [['Project', T('pf_client_short'), T('pf_start'), T('lg_contract_sum'), T('lg_claimed'), T('lg_got'), T('k_recv')].concat(K.CAT_KEYS.map(function (k) { return T('cat_' + k); })).concat([T('pc_cost'), T('pc_profit'), T('pf_share'), T('pf_total_share'), T('ret_held'), T('ret_back'), T('ret_open')])];
+    var costs = seeCosts(), gs = RO ? [] : groups();
+    var rows = [['Project'].concat(gs.length ? ['Group'] : []).concat([T('pf_client_short'), T('pf_start'), T('lg_contract_sum'), T('lg_claimed'), T('lg_got'), T('k_recv')]).concat(costs ? K.CAT_KEYS.map(function (k) { return T('cat_' + k); }).concat([T('pc_cost')]) : [])
+      .concat(RO ? [] : [T('pc_profit'), T('pf_share'), T('pf_total_share')]).concat([T('ret_held'), T('ret_back'), T('ret_open')])];
     S.projects.forEach(function (p) {
       var s = C.stats[p.id];
-      rows.push([p.name, p.client || '', p.startDate || '', s.contract, s.claimed, s.received, s.receivable].concat(K.CAT_KEYS.map(function (k) { return s.costBy[k]; })).concat([s.cost, s.profit, s.sharePct, s.share, s.retHeld, s.retReceived, s.retOutstanding]));
+      rows.push([p.name].concat(gs.length ? [groupName(projGroup(p))] : []).concat([p.client || '', p.startDate || '', s.contract, s.claimed, s.received, s.receivable]).concat(costs ? K.CAT_KEYS.map(function (k) { return s.costBy[k]; }).concat([s.cost]) : [])
+        .concat(RO ? [] : [s.profit, s.sharePct, s.share]).concat([s.retHeld, s.retReceived, s.retOutstanding]));
     });
+    return rows;
+  }
+  function tenderTable() {
+    var rows = [['Tender', T('pf_client_short'), T('tq_amount'), T('tq_sent'), T('tq_follow'), T('x_status'), T('note')]];
+    S.quotes.slice().sort(function (a, b) { return (a.sentDate || '') < (b.sentDate || '') ? -1 : 1; }).forEach(function (t) { rows.push([t.name, t.client || '', K.r2(t.amount), t.sentDate || '', t.date || '', T('tq_s_' + (tenderOpen(t) ? 'open' : t.status)), t.note || '']); });
     return rows;
   }
   function partyTable() {
@@ -1815,7 +2088,7 @@
     toast(T('making'));
     loadScript('vendor/exceljs.min.js').then(function () {
       var wb = new window.ExcelJS.Workbook();
-      [[T('xl_projects'), projectTable()], [T('xl_cash'), cashTable()], [T('xl_docs'), docTable()], [T('xl_parties'), partyTable()]].forEach(function (t) {
+      [[T('xl_projects'), projectTable()], [T('xl_cash'), cashTable()], [T('xl_docs'), docTable()]].concat(RO ? [] : [[T('xl_parties'), partyTable()]]).concat(!RO && S.quotes.length ? [['Tender', tenderTable()]] : []).forEach(function (t) {
         var ws = wb.addWorksheet(String(t[0]).replace(/[\\\/\?\*\[\]:]/g, ' ').slice(0, 31));
         t[1].forEach(function (r) { ws.addRow(r); });
         ws.getRow(1).font = { bold: true };
@@ -1855,7 +2128,8 @@
         if (ch.length) { replaced++; extra.push(function () { return logWrite({ act: 'edit', via: 'import', coll: c, rid: r.id, kind: recKind(c, r), snap: r, ch: ch, names: logNames(r), demo: !!r.demo }); }); }
         jobs.push(function () { return put(c, r); });
       }); });
-      (Array.isArray(o.rems) ? o.rems : []).forEach(function (r) { if (okId(r) && typeof r.title === 'string' && K.parseISO(r.date)) extra.push(function () { return put('rems', r); }); });
+      (Array.isArray(o.rems) ? o.rems : []).forEach(function (r) { if (okId(r) && !r.q && typeof r.title === 'string' && K.parseISO(r.date)) extra.push(function () { return put('rems', r); }); });
+      (Array.isArray(o.quotes) ? o.quotes : []).forEach(function (r) { if (okId(r) && typeof r.name === 'string' && r.name) extra.push(function () { return put('quotes', Object.assign({}, r, { q: 1, title: 'Tender · ' + r.name.slice(0, 100) })); }); });
       var have = {}; S.log.forEach(function (l) { have[l.id] = 1; });
       (Array.isArray(o.log) ? o.log : []).forEach(function (l) { if (okId(l) && !have[l.id] && typeof l.at === 'number' && typeof l.act === 'string') extra.push(function () { return writeOps([{ t: 'put', c: 'log', o: Object.assign({}, l, store && store.strict ? { via: 'import' } : {}) }]); }); });
       // the company's own details travel with the books; looks and language stay as this device has them
@@ -1863,6 +2137,9 @@
       if (typeof bs.company === 'string' && bs.company.trim()) patch.company = bs.company.trim().slice(0, 80);
       if (typeof bs.currency === 'string' && /^[A-Za-z$€£¥. ]{1,6}$/.test(bs.currency.trim())) patch.currency = bs.currency.trim();
       if (K.num(bs.triggerAmount) > 0) patch.triggerAmount = K.num(bs.triggerAmount);
+      // groups travel with the books too: the ones this device does not have yet are added (people are invited again with a new code)
+      var gHave = groups(), gNew = (Array.isArray(bs.groups) ? bs.groups : []).filter(function (g) { return okId(g) && typeof g.name === 'string' && g.name.trim() && !gHave.some(function (x) { return x.id === g.id; }); }).map(function (g) { return { id: g.id, name: g.name.trim().slice(0, 40) }; });
+      if (gNew.length) patch.groups = gHave.concat(gNew);
       var run = function () {
         return runAll(extra).then(function () { return runAll(jobs); }).then(function () { return logWrite({ act: 'import', coll: '', rid: '', kind: 'import', n: jobs.length, replaced: replaced }); }).then(function () { if (Object.keys(patch).length && store) return store.setSettings(JSON.parse(JSON.stringify(Object.assign({}, S.settings, patch)))); });
       };
@@ -2082,14 +2359,39 @@
     'cl-own': startOwnBooks,
     'cl-open': function (el) { try { localStorage.setItem('acct.book', el.dataset.id); } catch (e) { /* private mode */ } closeSheet(); cloudChanged(); go('overview'); },
     'cl-join': function () { var c = val('f-code').toUpperCase(); if (!CLD.okCode(c)) return err('f-code', T('cl_bad_code')); err('f-code', ''); joinBooks(c); },
-    'cl-copy': function () { var b = CLD.books().filter(function (x) { return x.mine; })[0]; if (b) copyText(b.joinCode); },
-    'cl-share': function () {
-      var b = CLD.books().filter(function (x) { return x.mine; })[0]; if (!b) return;
-      var url = shareUrl().split('#')[0].split('?')[0] + '?join=' + b.joinCode, text = T('cl_share_text', b.name || appName(), b.joinCode);
+    'cl-copy': function (el) { var c = groupCodeOf(el.dataset.id); if (c) copyText(c); },
+    'cl-share': function (el) {
+      var b = ownBook(), c = groupCodeOf(el.dataset.id); if (!b || !c) return;
+      var url = shareUrl().split('#')[0].split('?')[0] + '?join=' + c, text = T('cl_share_text', b.name || appName(), c);
       if (navigator.share) navigator.share({ text: text, url: url }).catch(function () { /* closed */ }); else copyText(text + ' ' + url);
     },
-    'cl-newcode': function () { confirmSheet(T('cl_new_code'), T('cl_new_code_text'), T('cl_new_code'), function () { return CLD.newCode().then(function () { setTimeout(accountSheet, 50); }); }, T('cl_new_code_done')); },
-    'cl-remove': function (el) { var id = el.dataset.id; confirmSheet(T('cl_remove'), T('cl_remove_text'), T('cl_remove'), function () { return CLD.drop(CLD.user().uid, id).then(function () { setTimeout(accountSheet, 50); }); }, T('cl_removed')); },
+    'cl-newcode': function (el) { var gid = el.dataset.id; confirmSheet(T('cl_new_code'), T('cl_new_code_text'), T('cl_new_code'), function () { return CLD.groupCode(gid, true).then(function () { setTimeout(function () { groupSheet(gid); }, 50); }, function (e) { cloudFail(e); throw e; }); }, T('cl_new_code_done')); },
+    'cl-remove': function (el) { var id = el.dataset.id, gid = el.dataset.g; confirmSheet(T('cl_remove'), T('cl_remove_text'), T('cl_remove'), function () { return CLD.drop(CLD.user().uid, id, gid).then(function () { setTimeout(function () { groupSheet(gid); }, 50); }, function (e) { cloudFail(e); throw e; }); }, T('cl_removed')); },
+    group: function (el) { groupSheet(el.dataset.id); },
+    'new-group': groupNewSheet,
+    'g-code': function (el) { var gid = el.dataset.id; busy('code', CLD.groupCode(gid)).then(function () { groupRefresh(); }, function (e) { if (/permission/.test((e && e.code) || '')) toast(T('g_not_open'), true, 6000); else cloudFail(e); }); },
+    'g-costs': function (el) {
+      var on = el.getAttribute('aria-checked') !== 'true'; el.setAttribute('aria-checked', String(on));
+      CLD.setCosts(el.dataset.id, on).then(function () { toast(T(on ? 'g_costs_on' : 'g_costs_off')); }, function (e) { el.setAttribute('aria-checked', String(!on)); cloudFail(e); });
+    },
+    'g-pick': function (el) {
+      var p = byId('projects', el.dataset.id), gid = el.dataset.g; if (!p || !groupName(gid)) return;
+      var on = projGroup(p) === gid; el.setAttribute('aria-checked', String(!on));
+      save('projects', Object.assign({}, p, { groupId: on ? '' : gid })).then(function () { setTimeout(groupRefresh, 0); }, function () { el.setAttribute('aria-checked', String(on)); });
+    },
+    'g-del': function (el) { groupDelete(el.dataset.id); },
+    'pv-start': function (el) { previewStart(el.dataset.id, false); },
+    'pv-costs': previewCosts,
+    'pv-end': function () { previewLeave(); },
+    'new-tender': function () { tenderForm(); },
+    'edit-tender': function (el) { tenderForm({ id: el.dataset.id }); },
+    'tender-in': function (el) { var f = $('f-date'); if (f) { f.value = addDays(K.todayISO(), Number(el.dataset.v) || 7); err('f-date', ''); } },
+    'tender-won': function (el) { tenderWon(el.dataset.id); },
+    'tender-lost': function (el) { tenderSet(el.dataset.id, { status: 'lost', date: '' }, T('tq_lost_done')); },
+    'tender-reopen': function (el) { tenderSet(el.dataset.id, { status: 'open', projectId: '', date: addDays(K.todayISO(), 7) }, T('tq_reopened')); },
+    'tender-later': function (el) { var t = byId('quotes', el.dataset.id); if (!t) return; var d = addDays(t.date && t.date > C.today ? t.date : C.today, 7); tenderSet(t.id, { date: d }, T('tq_later_done', fdate(d))); },
+    'tender-all': function () { ui.tAll = ui.tAll ? '' : '1'; render(); },
+    'tender-old': function () { ui.tOld = ui.tOld ? '' : '1'; render(); },
     'cl-leave': function () { var b = curBook(); if (!b || b.mine) return; confirmSheet(T('cl_leave'), T('cl_leave_text'), T('cl_leave'), function () { return CLD.drop(b.id, CLD.user().uid); }, T('cl_left')); },
     'new-rem': function () { var r = route(); remForm(r.name === 'project' ? { projectId: r.id } : {}); },
     'edit-rem': function (el) { remForm({ id: el.dataset.id }); },
@@ -2102,7 +2404,7 @@
     },
     'log-open': function (el) { logSheet(el.dataset.id); },
     'undo-new': function (el) {
-      var c = el.dataset.coll, o = COLLS.indexOf(c) >= 0 ? byId(c, el.dataset.id) : null; $('toast').hidden = true;
+      var c = el.dataset.coll, o = COLLS.indexOf(c) >= 0 || c === 'quotes' ? byId(c, el.dataset.id) : null; $('toast').hidden = true;
       if (!o || !fresh(o)) return;
       var linked = c === 'docs' ? S.pays.filter(function (y) { return y.docId === o.id; }) : [];
       runAll(linked.map(function (y) { return function () { return remove('pays', y.id); }; })).then(function () { return remove(c, o.id); }).then(function () { toast(T('undone')); }, function () { /* toast already shown */ });
@@ -2158,7 +2460,7 @@
     if (fn && RO && RO_STOP.indexOf(el.dataset.act) >= 0) { ev.preventDefault(); return toast(T('ro_toast'), true); }
     if (fn) { ev.preventDefault(); fn(el); }
   });
-  var RO_STOP = ['add', 'receive', 'pay', 'new-claim', 'new-bill', 'new-project', 'new-rem', 'receive-ret', 'rem-done', 'load-demo', 'clear-demo', 'loa', 'notif', 'undo-new', 'sheet-delete'];
+  var RO_STOP = ['add', 'receive', 'pay', 'new-claim', 'new-bill', 'new-project', 'new-rem', 'receive-ret', 'rem-done', 'load-demo', 'clear-demo', 'loa', 'notif', 'undo-new', 'sheet-delete', 'new-tender', 'edit-tender', 'tender-won', 'tender-lost', 'tender-reopen', 'tender-later', 'new-group', 'group', 'g-code', 'g-costs', 'g-pick', 'g-del', 'edit-project', 'edit-party', 'open-party', 'backup-save'];
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape' && !$('overlay').hidden) return closeSheet();
     if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.getAttribute && ev.target.getAttribute('role') === 'button' && ev.target.dataset.act && ACT[ev.target.dataset.act]) { ev.preventDefault(); ACT[ev.target.dataset.act](ev.target); }
@@ -2183,7 +2485,7 @@
   }, { passive: true });
 
   /* ---------- keep an open form across a page update ---------- */
-  var FORMS = { project: function (c) { projectForm(c || undefined); }, claim: claimForm, receive: receiveForm, bill: billForm, pay: payForm, party: function (c) { partyForm(c || undefined); }, settings: settingsSheet, rem: remForm };
+  var FORMS = { project: function (c) { projectForm(c || undefined); }, claim: claimForm, receive: receiveForm, bill: billForm, pay: payForm, party: function (c) { partyForm(c || undefined); }, settings: settingsSheet, rem: remForm, tender: tenderForm, group: function (c) { if (c) groupSheet(c); } };
   function snapshot() {
     var form = null;
     if (sheetState && sheetState.type) {

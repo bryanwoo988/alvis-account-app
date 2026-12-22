@@ -53,11 +53,14 @@ the rules refuse an edit or delete that comes without one. Lines in `log` cannot
 ## Notifications on the phone (off until set up)
 
 The app side is in `cloud.js` (the "Notifications on this phone" switch in Settings) and `sw.js` (shows a push).
-The server side is in `functions/`: three small Cloud Functions that send through Firebase Cloud Messaging.
+The server side is in `functions/`: four small Cloud Functions that send through Firebase Cloud Messaging.
 Cloud Functions need the project to be on the Blaze plan.
 
-- `entryChanged`: an entry was edited or deleted after its ten minutes: the people invited to view are told.
-- `viewerJoined`: someone joined with the invitation code: the owner is told.
+- `entryChanged`: an entry was edited or deleted after its ten minutes: the people invited to that project's group are told
+  (claims and money received; bills and payments only where the owner switched costs on). More edits within ten minutes
+  of the first join its history line and tell nobody again.
+- `groupJoined`: someone joined a group with its invitation code: the owner is told who, and which group.
+- `viewerJoined`: from the time of the single invitation code. Kept deployed, no longer fires.
 - `morning`: every day at 9:00 (Malaysia time) the owner is told what became due since the last morning.
 
 Set-up: put the project's Web Push public key in `config.js` as `window.FCM_VAPID_KEY`, then deploy from the repo:

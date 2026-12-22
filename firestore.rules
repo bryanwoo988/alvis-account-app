@@ -1,11 +1,20 @@
 rules_version = '2';
 // Accounting App: who may read and write what.
 //  - Each company's books live under books/{bookId}, and bookId is the owner's own user id.
-//  - Only the owner writes. People who joined with the invitation code may read everything and change nothing.
+//  - Only the owner writes the books.
+//  - Projects are put into groups. Each group has its own invitation code. Someone who signs in and enters a
+//    group's code gets an access document of their own, listing that group. They may then read, and never change:
+//      the claims and the money received of the projects in their groups, and the history of those entries;
+//      the bills and payments of those projects too, and the names on them, but only once the owner switches costs on for them.
+//    They never read the books document, the projects themselves (which hold the profit share), the suppliers
+//    and contractors themselves (phone numbers, notes), the other
+//    people's access documents, the reminders, the tenders, or anything of a project outside their groups.
 //  - Every entry written carries the id of a history line written in the same save, so nothing in the books
 //    can be added, edited or deleted without leaving a line in the history.
-//  - History lines are only added. The one exception is the first ten minutes of a new entry: it may be
-//    corrected or undone, and then its "added" line is corrected or removed with it.
+//  - History lines are only added. Two exceptions, each for ten minutes by the server's clock and no longer:
+//    a new entry may be corrected or undone, and then its "added" line is corrected or removed with it;
+//    an edit may be followed by more edits to the same entry, which are folded into its "edited" line. That line
+//    keeps what each field was before the first edit: those values can be added to, never changed or removed.
 //  - Entries are never erased after those ten minutes: a deleted entry stays, marked gone, and the app hides it.
 service cloud.firestore {
   match /databases/{db}/documents {
@@ -13,44 +22,46 @@ service cloud.firestore {
     function uid() { return request.auth.uid; }
     function tenMin(stamp) { return request.time < stamp + duration.value(10, 'm'); }
 
-    // your own profile: name, which books you opened last, and this phone's notification address
+    // your own profile: name, the books you joined, and this phone's notification address
     match /users/{u} {
       allow read, write: if signedIn() && uid() == u;
     }
 
-    // invitation code -> whose books. Anyone signed in may look up one code; nobody can list them.
+    // invitation code -> whose books and which group. Anyone signed in may look up one code; nobody can list them.
     match /codes/{code} {
       allow get: if signedIn();
-      allow create: if signedIn() && request.resource.data.keys().hasOnly(['bookId', 'created'])
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['bookId', 'created', 'g'])
         && request.resource.data.bookId == uid()
-        && getAfter(/databases/$(db)/documents/books/$(uid())).data.joinCode == code;
+        && request.resource.data.g is string && request.resource.data.g.size() > 0
+        && getAfter(/databases/$(db)/documents/books/$(uid())).data.groupCodes[code] == request.resource.data.g;
       allow delete: if signedIn() && resource.data.bookId == uid();
     }
 
     match /books/{bookId} {
       function owner() { return signedIn() && uid() == bookId; }
       function book() { return get(/databases/$(db)/documents/books/$(bookId)).data; }
-      function member() { return owner() || (signedIn() && uid() in book().members); }
       function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      // the access document of whoever is asking, and what it lets them see
+      function accPath() { return /databases/$(db)/documents/books/$(bookId)/access/$(uid()); }
+      function invited() { return signedIn() && exists(accPath()); }
+      function acc() { return get(accPath()).data; }
+      function groupOf(pid) { return get(/databases/$(db)/documents/books/$(bookId)/vp/$(pid)).data.g; }
+      function sees(pid) { return invited() && pid is string && groupOf(pid) in acc().groups; }
+      function seesCosts(pid) { return invited() && acc().costs == true && pid is string && groupOf(pid) in acc().groups; }
 
+      // The books document: the owner only. ("members" is from before groups: it now only ever holds the owner,
+      // and the owner's app empties what an older version left in it.)
       allow read: if owner() || (signedIn() && uid() in resource.data.members);
       allow create: if owner()
         && request.resource.data.owner == uid()
         && request.resource.data.members == [uid()]
         && request.resource.data.viewers == [];
       allow update: if
-        // the owner: name, settings, a new invitation code, removing a viewer. The owner stays owner and member.
+        // the owner: name, settings, groups and their codes. Nobody can be added to the old member list.
         (owner() && request.resource.data.owner == uid() && uid() in request.resource.data.members
           && resource.data.members.hasAll(request.resource.data.members)
           && resource.data.viewers.hasAll(request.resource.data.viewers))
-        // someone signed in adds themself as a viewer with the right invitation code
-        || (signedIn() && !(uid() in resource.data.members)
-          && changed().hasOnly(['members', 'viewers', 'memberInfo', 'lastJoinCode'])
-          && request.resource.data.lastJoinCode == resource.data.joinCode
-          && request.resource.data.members == resource.data.members.concat([uid()])
-          && request.resource.data.viewers == resource.data.viewers.concat([uid()])
-          && request.resource.data.memberInfo.diff(resource.data.memberInfo).affectedKeys().hasOnly([uid()]))
-        // a viewer takes themself out
+        // someone listed by an older version takes themself out
         || (signedIn() && uid() in resource.data.viewers
           && changed().hasOnly(['members', 'viewers', 'memberInfo'])
           && resource.data.members.removeAll(request.resource.data.members) == [uid()]
@@ -60,18 +71,80 @@ service cloud.firestore {
           && request.resource.data.memberInfo.diff(resource.data.memberInfo).affectedKeys().hasOnly([uid()]));
       allow delete: if false;
 
-      // the history: added by the owner only, stamped with the server's time, never changed afterwards
+      // One per invited person. Created by that person with a group's code, for that one group, costs off.
+      // After that only the owner changes what it allows; the person may add another group with its code, or leave.
+      match /access/{who} {
+        allow read: if owner() || (signedIn() && uid() == who);
+        allow create: if signedIn() && uid() == who && who != bookId
+          && request.resource.data.keys().hasOnly(['name', 'email', 'joined', 'code', 'groups', 'costs'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 100
+          && request.resource.data.email is string && request.resource.data.email.size() <= 200
+          && request.resource.data.code is string
+          && request.resource.data.groups is list && request.resource.data.groups.size() == 1
+          && book().groupCodes[request.resource.data.code] == request.resource.data.groups[0]
+          && request.resource.data.costs == false;
+        allow update: if owner()
+          || (signedIn() && uid() == who
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['groups', 'code'])
+            && request.resource.data.code is string
+            && resource.data.groups.size() < 20
+            && !(book().groupCodes[request.resource.data.code] in resource.data.groups)
+            && request.resource.data.groups == resource.data.groups.concat([book().groupCodes[request.resource.data.code]]));
+        allow delete: if owner() || (signedIn() && uid() == who);
+      }
+
+      // what invited people may know of the company: its name and currency
+      match /pub/{d} {
+        allow read: if owner() || invited();
+        allow write: if owner();
+      }
+
+      // a copy of each project without the owner-only fields, with the id of its group (g)
+      match /vp/{pid} {
+        allow read: if owner() || (invited() && resource.data.g in acc().groups);
+        allow write: if owner();
+      }
+
+      // the name and kind of each supplier and contractor, and nothing else about them (no phone, no notes).
+      // With costs on, an invited person reads one at a time, by the id on a bill they can see. Never the list.
+      match /vn/{id} {
+        allow get: if owner() || (invited() && acc().costs == true);
+        allow list: if owner();
+        allow write: if owner();
+      }
+
+      // the history: added by the owner only, stamped with the server's time, never changed afterwards.
+      // An invited person reads the lines of the entries they may read, and no others.
       match /log/{id} {
-        allow read: if member();
+        allow read: if owner()
+          || (resource.data.kind in ['claim', 'receive'] && sees(resource.data.snap.projectId))
+          || (resource.data.kind in ['bill', 'pay'] && seesCosts(resource.data.snap.projectId));
         allow create: if owner()
           && request.resource.data.sat == request.time
           && request.resource.data.by == uid()
           && request.resource.data.act in ['add', 'edit', 'del', 'import'];
-        allow update: if owner() && resource.data.act == 'add' && tenMin(resource.data.sat)
-          && request.resource.data.act == 'add'
-          && request.resource.data.sat == resource.data.sat
-          && request.resource.data.rid == resource.data.rid
-          && request.resource.data.by == resource.data.by;
+        allow update: if owner() && (
+          // an "added" line, corrected with its entry inside the entry's first ten minutes
+          (resource.data.act == 'add' && tenMin(resource.data.sat)
+            && request.resource.data.act == 'add'
+            && request.resource.data.sat == resource.data.sat
+            && request.resource.data.rid == resource.data.rid
+            && request.resource.data.by == resource.data.by)
+          // an "edited" line, for ten minutes from its own start: one more edit of the same entry is folded into it.
+          // Only what the entry looks like now may change (snap, names, ch). The values from before the first
+          // edit (was, and wn for their names) may gain fields and never lose or change one. The entry, the
+          // author and the line's own time stay as they are, and the entry itself is saved in the same instant.
+          || (resource.data.act == 'edit' && tenMin(resource.data.sat)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['snap', 'names', 'ch', 'was', 'wn', 'n', 'uat', 'usat'])
+            && 'was' in resource.data && resource.data.was is map && request.resource.data.was is map
+            && request.resource.data.was.diff(resource.data.was).changedKeys().size() == 0
+            && request.resource.data.was.diff(resource.data.was).removedKeys().size() == 0
+            && request.resource.data.get('wn', {}).diff(resource.data.get('wn', {})).changedKeys().size() == 0
+            && request.resource.data.get('wn', {}).diff(resource.data.get('wn', {})).removedKeys().size() == 0
+            && request.resource.data.usat == request.time
+            && (resource.data.coll == 'quotes'
+              || getAfter(/databases/$(db)/documents/books/$(bookId)/$(resource.data.coll)/$(resource.data.rid)).data.fat == request.time))
+        );
         allow delete: if owner() && resource.data.act == 'add' && tenMin(resource.data.sat);
       }
 
@@ -86,7 +159,10 @@ service cloud.firestore {
             && line(request.resource.data.lastLog).rid == id
             && line(request.resource.data.lastLog).act in acts;
         }
-        allow read: if isBooks() && member();
+        allow read: if isBooks() && (owner()
+          || (coll == 'docs' && resource.data.type == 'claim' && sees(resource.data.projectId))
+          || (coll == 'pays' && resource.data.dir == 'in' && sees(resource.data.projectId))
+          || ((coll == 'docs' || coll == 'pays') && seesCosts(resource.data.projectId)));
         allow create: if isBooks() && owner()
           && request.resource.data.sat == request.time
           && logged(['add']);
@@ -99,15 +175,22 @@ service cloud.firestore {
             // an edit, or a delete (the entry stays, marked gone), each with its own new history line
             || (request.resource.data.lastLog != resource.data.lastLog
               && logged(request.resource.data.get('gone', false) == true ? ['del'] : ['edit']))
+            // one more edit inside the ten minutes of the last one: folded into that same "edited" line, which is
+            // updated in this very save (the log rule above says what may change in it, and for how long)
+            || (request.resource.data.lastLog == resource.data.lastLog
+              && request.resource.data.get('gone', false) == false
+              && request.resource.data.fat == request.time
+              && line(resource.data.lastLog).act == 'edit'
+              && line(resource.data.lastLog).rid == id
+              && line(resource.data.lastLog).usat == request.time)
           );
         // erased only as an undo inside the ten minutes
         allow delete: if isBooks() && owner() && tenMin(resource.data.sat);
       }
 
-      // reminders are the owner's own notes, not accounts
+      // reminders and tenders are the owner's own notes, not accounts
       match /rems/{id} {
-        allow read: if member();
-        allow write: if owner();
+        allow read, write: if owner();
       }
     }
   }

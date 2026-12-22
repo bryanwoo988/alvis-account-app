@@ -36,39 +36,53 @@ module.exports = ({ db, FieldValue, getMessaging, K, I18N }) => {
     else d = n.party || '';
     return t(lang, 'lg_k_' + l.kind) + (d ? ' · ' + d : '');
   }
-  function moneyChange(lang, l) {
-    const c = (l.ch || []).filter(x => x.f === 'amount' || x.f === 'contract' || x.f === 'retention')[0];
-    return c ? ' (' + t(lang, 'lgf_' + c.f) + ' ' + K.fmtNum(K.num(c.a)) + ' → ' + K.fmtNum(K.num(c.b)) + ')' : '';
+
+  /* Who may hear about a history line: exactly the people the cloud rules let read that line.
+     A claim or money received: everyone invited to the group its project is in. A bill or a payment out: those of
+     them the owner switched costs on for. Anything else (projects, suppliers, tenders): nobody but the owner.
+     The group is read from the project's safe copy (vp), the same place the rules read it. */
+  async function audience(bookId, l) {
+    const open = l.kind === 'claim' || l.kind === 'receive', cost = l.kind === 'bill' || l.kind === 'pay';
+    if (!open && !cost) return [];
+    const pid = l.snap && l.snap.projectId; if (!pid || typeof pid !== 'string') return [];
+    const ref = db.collection('books').doc(bookId), vp = await ref.collection('vp').doc(pid).get(), g = vp.exists ? vp.data().g : '';
+    if (!g || typeof g !== 'string') return [];
+    const acc = await ref.collection('access').get();
+    return acc.docs.filter(d => { const a = d.data() || {}; return d.id !== l.by && d.id !== bookId && Array.isArray(a.groups) && a.groups.includes(g) && (open || a.costs === true); }).map(d => d.id);
   }
 
   /* An entry was edited or deleted after its ten minutes. Only the owner can write, so the owner knows already:
-     this goes to the people invited to view. A backup file put in tells them once, not once for every entry. */
+     this goes to the people invited to view that entry. A backup file put in tells each of them once, not once for every entry. */
   async function onLog(bookId, l) {
     if (!l || (l.act !== 'edit' && l.act !== 'del') || l.demo) return 0;
     const bs = await db.collection('books').doc(bookId).get(); if (!bs.exists) return 0;
     const b = bs.data(); if (!on(b, 'changes')) return 0;
-    const to = (b.viewers || []).filter(u => u !== l.by); if (!to.length) return 0;
+    let to = await audience(bookId, l); if (!to.length) return 0;
     if (l.via === 'import') {
-      const sref = db.collection('pushState').doc(bookId);
-      const first = await db.runTransaction(async tx => {
-        const s = await tx.get(sref), last = (s.exists && s.data().importAt) || 0;
-        if (Date.now() - last < 10 * 60000) return false;
-        tx.set(sref, { importAt: Date.now() }, { merge: true }); return true;
+      const sref = db.collection('pushState').doc(bookId), now = Date.now();
+      to = await db.runTransaction(async tx => {
+        const s = await tx.get(sref), by = (s.exists && s.data().importBy) || {}, first = to.filter(u => !(now - (by[u] || 0) < 10 * 60000));
+        if (first.length) { const next = {}; Object.keys(by).forEach(u => { if (now - by[u] < 10 * 60000) next[u] = by[u]; }); first.forEach(u => { next[u] = now; }); tx.set(sref, { importBy: next }, { merge: true }); }
+        return first;
       });
-      if (!first) return 0;
+      if (!to.length) return 0;
     }
     let sent = 0;
     for (const uid of to) {
       sent += await sendTo(uid, lang => {
         const who = l.byName || t(lang, 'cl_someone');
-        const body = l.via === 'import' ? t(lang, 'pn_import', who) : t(lang, l.act === 'del' ? 'pn_del' : 'pn_edit', who, what(lang, l)) + (l.act === 'edit' ? moneyChange(lang, l) : '');
+        /* an edit says who and what, not the figure: more edits inside the next ten minutes are folded into the same
+           line (and tell nobody again), so the first figure may not be the last. The app's history shows from what to what. */
+        const body = l.via === 'import' ? t(lang, 'pn_import', who) : t(lang, l.act === 'del' ? 'pn_del' : 'pn_edit', who, what(lang, l));
         return { title: company(b), body, url: './#ledger', tag: 'changes' };
       });
     }
     return sent;
   }
 
-  /* someone joined with the invitation code: tell the owner */
+  /* From before groups: someone was added to the books' own viewer list. The cloud rules no longer let that happen
+     (people are invited to a group, see onAccess), so this finds nothing. It stays so the function that calls it
+     can stay deployed as it is. */
   async function onBook(bookId, before, after) {
     if (!before || !after) return 0;
     const was = before.viewers || [], added = (after.viewers || []).filter(u => !was.includes(u));
@@ -76,6 +90,19 @@ module.exports = ({ db, FieldValue, getMessaging, K, I18N }) => {
     const info = after.memberInfo || {};
     return sendTo(after.owner || bookId, lang => ({ title: company(after),
       body: t(lang, 'fo_viewer', added.map(u => (info[u] && (info[u].name || info[u].email)) || t(lang, 'cl_someone')).join(', ')), url: './', tag: 'viewer' }));
+  }
+
+  /* someone entered a group's invitation code (their access document appears, or gains a group): tell the owner who, and which group */
+  async function onAccess(bookId, who, before, after) {
+    if (!after || who === bookId) return 0;
+    const was = (before && Array.isArray(before.groups) && before.groups) || [], added = (Array.isArray(after.groups) ? after.groups : []).filter(g => !was.includes(g));
+    if (!added.length) return 0;
+    const bs = await db.collection('books').doc(bookId).get(); if (!bs.exists) return 0;
+    const b = bs.data(); if (!on(b, 'viewer')) return 0;
+    const names = {}; ((b.settings && b.settings.groups) || []).forEach(g => { if (g && g.id) names[g.id] = String(g.name || ''); });
+    const groups = added.map(g => names[g]).filter(Boolean).join(', ');
+    return sendTo(b.owner || bookId, lang => ({ title: company(b), url: './#projects', tag: 'viewer',
+      body: groups ? t(lang, 'pn_joined', clip(after.name || after.email || t(lang, 'cl_someone'), 60), clip(groups, 80)) : t(lang, 'fo_viewer', clip(after.name || after.email || t(lang, 'cl_someone'), 60)) }));
   }
 
   /* what is due today or overdue, worded as on the app's Overview. key: stays the same from one morning to the next */
@@ -87,7 +114,9 @@ module.exports = ({ db, FieldValue, getMessaging, K, I18N }) => {
         title: lang => o.kind === 'trigger' ? t(lang, 'fo_trigger', o.who) : o.kind === 'claim' ? t(lang, 'fo_claim', o.who || t(lang, 'client'), o.ref || 'Claim')
           : o.kind === 'bill' ? t(lang, 'fo_bill', o.who || '', o.ref || '').trim() : t(lang, o.part === 'cpc' ? 'fo_ret_half' : 'fo_ret') + (o.projectName ? ' · ' + o.projectName : '') });
     });
-    if (on(b, 'rem')) (S.rems || []).forEach(r => { if (r.date && r.date <= today) out.push({ key: 'rem:' + r.id + ':' + r.date, title: () => String(r.title || '') }); });
+    if (on(b, 'rem')) (S.rems || []).forEach(r => { if (!r.q && r.date && r.date <= today) out.push({ key: 'rem:' + r.id + ':' + r.date, title: () => String(r.title || '') }); });
+    /* a tender whose follow-up day has come: once for each follow-up date, so pushing it a week on tells again then */
+    if (on(b, 'tender')) (S.quotes || []).forEach(q => { if (q.status === 'open' && q.date && q.date <= today) out.push({ key: 'tender:' + q.id + ':' + q.date, title: lang => t(lang, 'fo_tender', String(q.name || '')) }); });
     return out;
   }
   async function dailyBook(bookId, b, today) {
@@ -95,6 +124,7 @@ module.exports = ({ db, FieldValue, getMessaging, K, I18N }) => {
     if (!(await hasPhone(owner))) return 0;   // nobody to tell: do not read the books at all
     const ref = db.collection('books').doc(bookId), S = { settings: b.settings || {} };
     for (const c of ['projects', 'parties', 'docs', 'pays', 'rems']) S[c] = (await ref.collection(c).get()).docs.map(d => d.data()).filter(o => o && !o.gone);
+    S.quotes = S.rems.filter(o => o.q); S.rems = S.rems.filter(o => !o.q);   // tenders are kept with the reminders, marked q
     const items = dueItems(b, S, today), keys = items.map(i => i.key).sort();
     const sref = db.collection('pushState').doc(bookId), ss = await sref.get(), seen = (ss.exists && ss.data().seen) || [];
     const fresh = items.filter(i => !seen.includes(i.key));
@@ -111,5 +141,5 @@ module.exports = ({ db, FieldValue, getMessaging, K, I18N }) => {
     console.log('morning', JSON.stringify({ books: books.size, sent }));
     return sent;
   }
-  return { onLog, onBook, daily, dueItems, sendTo };
+  return { onLog, onBook, onAccess, audience, daily, dueItems, sendTo };
 };
