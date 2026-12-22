@@ -564,7 +564,7 @@
     cl_role_owner: ['你是这套账的主人', 'You own these books', 'Anda pemilik buku ini'],
     cl_role_viewer: ['只能看：{0}', 'View only: {0}', 'Lihat sahaja: {0}'],
     cl_no_books: ['还没有把账放进这个账号', 'No books in this account yet', 'Belum ada buku dalam akaun ini'],
-    cl_books: ['账', 'Books', 'Buku'],
+    cl_books: ['公司', 'Companies', 'Syarikat'],
     cl_books_unnamed: ['还没取名的公司', 'A company without a name yet', 'Syarikat yang belum bernama'],
     cl_chip_owner: ['主人 · 可以写', 'Owner · can write', 'Pemilik · boleh menulis'],
     cl_chip_viewer: ['受邀 · 只能看', 'Invited · view only', 'Dijemput · lihat sahaja'],

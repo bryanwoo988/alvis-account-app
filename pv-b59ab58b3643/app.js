@@ -914,7 +914,7 @@
     return n;
   }
   function bookDue(b) {
-    if (store && store.cloud && store.bookId === b.id && !PV) return boot.mode === 'ok' ? dueIn(S) : 0;
+    if (store && store.cloud && store.bookId === b.id && !PV) return boot.mode === 'ok' ? followList().length : 0;   /* the company that is open: the number on its Overview */
     var c = BK.due[b.id];
     if (!c || Date.now() - c.at > 180000) {
       BK.due[b.id] = c = { at: Date.now(), n: c ? c.n : 0 };
