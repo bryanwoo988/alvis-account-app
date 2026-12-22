@@ -227,6 +227,8 @@
     cat_last: ['至少要留一个分类开着', 'One category has to stay on', 'Satu kategori mesti kekal hidup'],
     cat_dup: ['已经有这个名字了', 'That name is already there', 'Nama itu sudah ada'],
     cat_e_name: ['请填名字', 'Please enter a name', 'Sila isi nama'],
+    cat_order: ['排顺序', 'Change the order', 'Ubah susunan'],
+    cat_order_done: ['排好了', 'Order is done', 'Susunan selesai'],
     cat_up: ['往上', 'Move up', 'Naik'],
     cat_down: ['往下', 'Move down', 'Turun'],
     cat_on: ['记新账时可以选', 'Offered for new entries', 'Ditawarkan untuk entri baharu'],

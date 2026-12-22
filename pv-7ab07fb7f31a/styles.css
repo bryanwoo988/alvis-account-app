@@ -463,8 +463,8 @@ details.more .inner > * + * { margin-top: 14px; }
 .set-l { font-size: 14.5px; font-weight: 600; color: var(--ink); line-height: 1.3; flex: none; max-width: 100%; }
 .set-l small { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2); margin-top: 1px; }
 .set-x { margin-left: auto; display: flex; align-items: center; flex: none; max-width: 100%; }
-.set-r.sw { flex-wrap: nowrap; }
-.set-r.sw .set-l { flex: 1 1 auto; min-width: 0; }   /* long words wrap beside the switch; the switch stays on the right */
+.set-r.swr { flex-wrap: nowrap; }
+.set-r.swr .set-l { flex: 1 1 auto; min-width: 0; }   /* long words wrap beside the switch; the switch stays on the right */
 /* cost categories (Settings): a colour, the name to type over, up / down, and a switch or a bin */
 .catrow { flex-wrap: nowrap; gap: 8px; padding-right: 10px; }
 .catrow .key { flex: none; width: 10px; height: 10px; border-radius: 3px; display: block; }
@@ -480,6 +480,8 @@ html:not(.dark) .cbtn { background: rgba(18, 24, 38, .06); }
 .cbtn svg { width: 16px; height: 16px; display: block; }
 .cbtn[disabled] { opacity: .3; cursor: default; }
 .cbtn.del { color: var(--danger); width: 46px; }
+.cat-ord { display: flex; justify-content: flex-end; margin-top: 10px; }
+.sheet-body > .cat-ord { margin-top: 10px; }
 .set-in .set-l { cursor: text; }
 .set-in input { flex: 1 1 90px; min-width: 0; width: 0; height: 40px; border: 0; background: none; padding: 0; text-align: right; font: 700 16px/1.2 var(--font); color: var(--ink); outline: none; }
 .set-in input.num { font-variant-numeric: tabular-nums; }

@@ -133,6 +133,7 @@
       /* 1.12.0: the folded notifications, the cost categories, the small "i" windows, commas while typing */
       if (D().querySelector('[data-act="settings"]') && await tap('[data-act="settings"]')) { if (D().querySelector('[data-act="notifs"]')) await sheet(lang, 'notifs', '[data-act="notifs"]'); else await shut(); }
       if (D().querySelector('[data-act="settings"]') && await tap('[data-act="settings"]')) { if (D().querySelector('[data-act="cats"]')) await sheet(lang, 'cats', '[data-act="cats"]'); else await shut(); }
+      if (D().querySelector('[data-act="settings"]') && await tap('[data-act="settings"]')) { if (D().querySelector('[data-act="cats"]') && await tap('[data-act="cats"]') && await tap('[data-act="cat-order"]')) mark(lang, 'cats-order'); await shut(); }
       var pop = async function (step, sel) { var e = D().querySelector(sel); if (!e || halted) return; try { e.scrollIntoView({ block: 'center' }); } catch (x) { /* old browser */ } await wait(150); if (await tap(e)) { mark(lang, step); if (!halted) { D().body.dispatchEvent(new f.contentWindow.Event('pointerdown', { bubbles: true })); await wait(120); } } };
       if (D().querySelector('.info') || true) {
         await nav('projects'); await pop('i-group', 'main .info[data-k="group"]');

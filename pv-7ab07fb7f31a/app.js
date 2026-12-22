@@ -1154,7 +1154,7 @@
           '<p class="set-n">' + h('g_invite_note') + '</p>';
         x += '<h3 class="set-h">' + h('cl_viewers', ppl.length) + '</h3>' + (ppl.length ? ppl.map(function (v) {
           return '<div class="set-c gperson"><div class="set-r"><span class="set-l">' + esc(v.name || T('cl_someone')) + (v.email ? '<small>' + esc(v.email) + '</small>' : '') + '</span><span class="set-x"><button type="button" class="btn small" data-act="cl-remove" data-id="' + esc(v.uid) + '" data-g="' + esc(gid) + '">' + h('cl_remove') + '</button></span></div>' +
-            '<div class="set-r sw"><span class="set-l">' + h('g_costs') + '<small>' + h('g_costs_d') + '</small></span><span class="set-x"><button type="button" class="swt" role="switch" aria-checked="' + (v.costs === true) + '" aria-label="' + h('g_costs') + '" data-act="g-costs" data-id="' + esc(v.uid) + '"><i></i></button></span></div></div>';
+            '<div class="set-r swr"><span class="set-l">' + h('g_costs') + '<small>' + h('g_costs_d') + '</small></span><span class="set-x"><button type="button" class="swt" role="switch" aria-checked="' + (v.costs === true) + '" aria-label="' + h('g_costs') + '" data-act="g-costs" data-id="' + esc(v.uid) + '"><i></i></button></span></div></div>';
         }).join('') : '<p class="set-n">' + h('cl_no_viewers') + '</p>');
       }
       x += '</section>';
@@ -2080,16 +2080,18 @@
     S.settings = Object.assign({}, S.settings, { cats: out }); saveSetting({ cats: out }); queueRender();
     if (sheetState && sheetState.type === 'cats') catsSheet();
   }
+  var catOrder = false;   /* the category sheet shows either the switches or, while putting them in order, the arrows: a name needs the room */
   function catsSheet() {
     if (RO) return;
     var l = cats(), x = '<div class="set-c">' + l.map(function (c, i) {
       var id = esc(c.id), del = !c.built && !catUsed(c.id);
       return '<div class="set-r catrow' + (c.off ? ' off' : '') + '"><i class="key" style="background:' + catColor(c.id) + '"></i><input class="cat-n" type="text" maxlength="40" data-id="' + id + '" value="' + esc(catLabel(c)) + '" aria-label="' + h('cat_name') + '" autocomplete="off">' +
-        '<span class="set-x"><button type="button" class="cbtn" data-act="cat-up" data-id="' + id + '"' + (i ? '' : ' disabled') + ' aria-label="' + h('cat_up') + '">' + ic('up') + '</button><button type="button" class="cbtn" data-act="cat-down" data-id="' + id + '"' + (i < l.length - 1 ? '' : ' disabled') + ' aria-label="' + h('cat_down') + '">' + ic('down') + '</button>' +
-        (del ? '<button type="button" class="cbtn del" data-act="cat-del" data-id="' + id + '" aria-label="' + h('delete') + '">' + ic('trash') + '</button>'
+        '<span class="set-x">' + (catOrder ? '<button type="button" class="cbtn" data-act="cat-up" data-id="' + id + '"' + (i ? '' : ' disabled') + ' aria-label="' + h('cat_up') + '">' + ic('up') + '</button><button type="button" class="cbtn" data-act="cat-down" data-id="' + id + '"' + (i < l.length - 1 ? '' : ' disabled') + ' aria-label="' + h('cat_down') + '">' + ic('down') + '</button>' :
+        del ? '<button type="button" class="cbtn del" data-act="cat-del" data-id="' + id + '" aria-label="' + h('delete') + '">' + ic('trash') + '</button>'
           : '<button type="button" class="swt" role="switch" aria-checked="' + !c.off + '" aria-label="' + h('cat_on') + '" data-act="cat-toggle" data-id="' + id + '"><i></i></button>') + '</span></div>';
     }).join('') + '</div>';
-    x += '<div class="set-c"><div class="set-r catrow catadd" id="w-f-catnew"><span class="key add">' + ic('plus') + '</span><input id="f-catnew" class="cat-n" type="text" maxlength="40" placeholder="' + h('cat_new_ph') + '" autocomplete="off"><span class="set-x"><button type="button" class="btn small acc" data-act="cat-add">' + h('cat_add') + '</button></span></div></div><div class="err" id="e-f-catnew" hidden></div>';
+    if (!catOrder) x += '<div class="set-c"><div class="set-r catrow catadd" id="w-f-catnew"><span class="key add">' + ic('plus') + '</span><input id="f-catnew" class="cat-n" type="text" maxlength="40" placeholder="' + h('cat_new_ph') + '" autocomplete="off"><span class="set-x"><button type="button" class="btn small acc" data-act="cat-add">' + h('cat_add') + '</button></span></div></div><div class="err" id="e-f-catnew" hidden></div>';
+    x += '<div class="cat-ord"><button type="button" class="btn small' + (catOrder ? ' primary' : '') + '" data-act="cat-order">' + (catOrder ? '' : ic('swap') + ' ') + h(catOrder ? 'cat_order_done' : 'cat_order') + '</button></div>';
     x += '<p class="set-n">' + h('cat_note') + '</p>';
     openSheet({ type: 'cats', title: T('set_cats'), submitLabel: T('done'), body: x,
       onMount: function () {
@@ -2125,7 +2127,7 @@
     if (RO) return;
     var push = !!(CLD && CLD.push && CLD.push.state() !== 'none');
     var x = '<div class="set-c">' + notifyKeys().map(function (k) {
-      return '<div class="set-r sw"><span class="set-l">' + h('nt_' + k) + '</span><span class="set-x"><button type="button" class="swt" role="switch" aria-checked="' + notifyOn(k) + '" aria-label="' + h('nt_' + k) + '" data-act="notif" data-k="' + k + '"><i></i></button></span></div>';
+      return '<div class="set-r swr"><span class="set-l">' + h('nt_' + k) + '</span><span class="set-x"><button type="button" class="swt" role="switch" aria-checked="' + notifyOn(k) + '" aria-label="' + h('nt_' + k) + '" data-act="notif" data-k="' + k + '"><i></i></button></span></div>';
     }).join('') + '</div><p class="set-n">' + h(push ? 'set_notify_note_push' : CLD ? 'set_notify_note_cloud' : 'set_notify_note') + '</p>';
     openSheet({ type: 'notifs', title: T('nt_which'), submitLabel: T('done'), body: x, onSubmit: function () { settingsSheet(); } });
   }
@@ -2139,7 +2141,7 @@
     var sw = function (g, k) { return '<button type="button" class="thc" data-act="theme-pick" data-g="' + g + '" data-v="' + k + '" aria-pressed="' + ((g === 'L' ? th.l : th.d) === k) + '" aria-label="' + h('th_' + k) + '" title="' + h('th_' + k) + '"><span class="sw" style="background:' + THEME_SW[k][1] + '"><i style="background:' + THEME_SW[k][0] + '"></i></span></button>'; };
     var grp = function (key, rows, note) { return '<section class="set-g"><h3 class="set-h">' + h(key) + '</h3><div class="set-c">' + rows + '</div>' + (note || '') + '</section>'; };
     var note = function (key) { return '<p class="set-n">' + h(key) + '</p>'; };
-    var row = function (label, sub, ctrl) { return '<div class="set-r' + (ctrl.indexOf('class="swt"') >= 0 ? ' sw' : '') + '"><span class="set-l">' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span><span class="set-x">' + ctrl + '</span></div>'; };
+    var row = function (label, sub, ctrl) { return '<div class="set-r' + (ctrl.indexOf('class="swt"') >= 0 ? ' swr' : '') + '"><span class="set-l">' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span><span class="set-x">' + ctrl + '</span></div>'; };
     var inp = function (id, label, v, o) { o = o || {}; return '<div class="set-r set-in" id="w-' + id + '"><label class="set-l" for="' + id + '">' + esc(label) + '</label><input id="' + id + '" type="text" value="' + esc(v == null ? '' : v) + '"' + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + (o.mode ? ' inputmode="' + o.mode + '"' : '') + (o.cls ? ' class="' + o.cls + '"' : '') + (o.money ? ' data-money="1"' : '') + ' autocomplete="off"></div>'; };
     var tapIn = function (icon, cls, title, sub, right) { return '<span class="dot ' + cls + '">' + ic(icon) + '</span><span class="set-t"><b>' + h(title) + '</b>' + (sub ? '<span class="d">' + h(sub) + '</span>' : '') + '</span>' + (right ? '<span class="set-v">' + esc(right) + '</span>' : '') + '<span class="set-a">' + ic('chev') + '</span>'; };
     var tap = function (act, icon, cls, title, sub, right) { return '<button type="button" class="set-r tap" data-act="' + act + '">' + tapIn(icon, cls, title, sub, right) + '</button>'; };
@@ -2641,7 +2643,7 @@
     'push-toggle': pushToggle,
     'cl-sign-out': function () { confirmSheet(T('cl_sign_out'), T('cl_sign_out_text'), T('cl_sign_out'), function () { return CLD.signOut(); }, T('cl_signed_out')); },
     'cl-own': startOwnBooks,
-    notifs: notifSheet, cats: catsSheet, 'cat-add': catAdd, 'cat-up': function (el) { catMove(el.dataset.id, -1); }, 'cat-down': function (el) { catMove(el.dataset.id, 1); }, 'cat-toggle': function (el) { catToggle(el.dataset.id); }, 'cat-del': function (el) { catDelete(el.dataset.id); },
+    notifs: notifSheet, cats: function () { catOrder = false; catsSheet(); }, 'cat-order': function () { catOrder = !catOrder; catsSheet(); }, 'cat-add': catAdd, 'cat-up': function (el) { catMove(el.dataset.id, -1); }, 'cat-down': function (el) { catMove(el.dataset.id, 1); }, 'cat-toggle': function (el) { catToggle(el.dataset.id); }, 'cat-del': function (el) { catDelete(el.dataset.id); },
     'bk-add': bookNewSheet, 'bk-hide': bookTuck, 'bk-del': bookDelete, 'bk-tucked': function () { BK.tucked = !BK.tucked; var kept = keepFields(); accountSheet(); putFields(kept); },
     'cl-open': function (el) { try { localStorage.setItem('acct.book', el.dataset.id); } catch (e) { /* private mode */ } closeSheet(); cloudChanged(); go('overview'); },
     'cl-join': function () { var c = val('f-code').toUpperCase(); if (!CLD.okCode(c)) return err('f-code', T('cl_bad_code')); err('f-code', ''); joinBooks(c); },
