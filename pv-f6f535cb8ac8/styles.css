@@ -480,6 +480,8 @@ details.more .inner > * + * { margin-top: 14px; }
 .set-x { margin-left: auto; display: flex; align-items: center; flex: none; max-width: 100%; }
 .set-r.swr { flex-wrap: nowrap; }
 .set-r.swr .set-l { flex: 1 1 auto; min-width: 0; }   /* long words wrap beside the switch; the switch stays on the right */
+.set-r.swr.dim .set-l { opacity: .6; }
+.swt[disabled] { opacity: .45; cursor: default; }
 /* cost categories (Settings): a colour, the name to type over, up / down, and a switch or a bin */
 .catrow { flex-wrap: nowrap; gap: 8px; padding-right: 10px; }
 .catrow .key { flex: none; width: 10px; height: 10px; border-radius: 3px; display: block; }

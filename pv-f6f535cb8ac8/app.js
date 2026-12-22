@@ -1177,14 +1177,14 @@
   function ownBook() { var b = CLD && store && store.cloud && !RO ? curBook() : null; return b && b.mine ? b : null; }   /* the company that is open, when it is mine */
   /* the switches of one invited person, as the cloud rules read them (missing = claims and retention on, the rest off) */
   var SWK = ['claims', 'ret', 'costs', 'profit'];
-  function swOf(v) { v = v || {}; return { claims: v.claims !== false, ret: v.ret !== false, costs: v.costs === true, profit: v.profit === undefined ? v.costs === true : v.profit === true }; }
+  function swOf(v) { v = v || {}; var c = v.claims !== false; return { claims: c, ret: c && v.ret !== false, costs: v.costs === true, profit: v.profit === undefined ? v.costs === true : v.profit === true }; }   // retention needs claims
   function groupPeople(gid) { var b = ownBook(); return b ? b.viewers.filter(function (v) { return v.groups.indexOf(gid) >= 0; }) : []; }
   function groupCodeOf(gid) { var b = ownBook(), c = (b && b.codes) || {}; return Object.keys(c).filter(function (k) { return c[k] === gid; })[0] || ''; }
   /* what an invited person was given. null for the owner */
   function lim() { return RO ? ((store && store.lim && store.lim()) || { known: false, groups: 0, claims: true, ret: true, costs: false, profit: false }) : null; }
   /* An invited person sees the projects always, and what else the owner switched on for them: claims and money received,
      retention, costs, profit. (Missing = as before these switches: claims and retention on, the rest off.) */
-  function see(k) { if (!RO) return true; var l = lim(); return l[k] === undefined ? (k === 'claims' || k === 'ret') : !!l[k]; }
+  function see(k) { if (!RO) return true; var l = lim(), on = function (x) { return l[x] === undefined ? (x === 'claims' || x === 'ret') : !!l[x]; }; return k === 'ret' ? on('claims') && on('ret') : on(k); }   // retention is held from each claim: without claims there is none to show
   function seeCosts() { return see('costs'); }
   /* what a project made, for an invited person with profit on: the owner's own sum, kept for them; null when not theirs */
   function roProfit(p) { if (!RO || !see('profit')) return null; var f = p && p.pf; return f && isFinite(+f.profit) ? +f.profit : null; }
@@ -1218,7 +1218,7 @@
           '<p class="set-n">' + h('g_invite_note') + '</p>';
         x += '<h3 class="set-h">' + h('cl_viewers', ppl.length) + '</h3>' + (ppl.length ? ppl.map(function (v) {
           return '<div class="set-c gperson"><div class="set-r"><span class="set-l">' + esc(v.name || T('cl_someone')) + (v.email ? '<small>' + esc(v.email) + '</small>' : '') + '</span><span class="set-x"><button type="button" class="btn small" data-act="cl-remove" data-id="' + esc(v.uid) + '" data-g="' + esc(gid) + '">' + h('cl_remove') + '</button></span></div>' +
-            SWK.map(function (k) { var on = swOf(v)[k]; return '<div class="set-r swr"><span class="set-l">' + h('g_sw_' + k) + '</span><span class="set-x"><button type="button" class="swt" role="switch" aria-checked="' + on + '" aria-label="' + h('g_sw_' + k) + '" data-act="g-sw" data-id="' + esc(v.uid) + '" data-k="' + k + '"><i></i></button></span></div>'; }).join('') +
+            SWK.map(function (k) { var w = swOf(v), on = w[k], off = k === 'ret' && !w.claims; return '<div class="set-r swr' + (off ? ' dim' : '') + '"><span class="set-l">' + h('g_sw_' + k) + (off ? '<small>' + h('g_sw_ret_d') + '</small>' : '') + '</span><span class="set-x"><button type="button" class="swt" role="switch" aria-checked="' + on + '" aria-label="' + h('g_sw_' + k) + '" data-act="g-sw" data-id="' + esc(v.uid) + '" data-k="' + k + '"' + (off ? ' disabled' : '') + '><i></i></button></span></div>'; }).join('') +
             '<div class="set-r acts"><button type="button" class="btn small" data-act="pv-person" data-id="' + esc(v.uid) + '" data-g="' + esc(gid) + '">' + h('pv_person') + '</button></div></div>';
         }).join('') + '<p class="set-n">' + h('g_sw_note') + '</p>' : '<p class="set-n">' + h('cl_no_viewers') + '</p>');
       }
@@ -1236,7 +1236,7 @@
      and payments and the names on them. Nothing is written anywhere while it shows. */
   var PV = null, VP_FIELDS = ['name', 'client', 'contract', 'startDate', 'cpcDate', 'retPct', 'retCapPct', 'halfAtCpc', 'relPct', 'dlpMonths', 'termDays', 'createdAt'];
   function previewStore(gid, sw, R, pf) {
-    R = R || S; sw = Object.assign({ claims: true, ret: true, costs: false, profit: false }, sw || {}); pf = pf || {};
+    R = R || S; sw = Object.assign({ claims: true, ret: true, costs: false, profit: false }, sw || {}); if (!sw.claims) sw.ret = false; pf = pf || {};
     var costs = sw.costs, ids = {}, d = { parties: [], rems: [], quotes: [] };
     var inOk = function (kind) { return (sw.claims && sw.ret) || (sw.claims && (kind === 'claim' || kind === 'other')) || (sw.ret && kind === 'retention'); };   // as the cloud rules
     /* membership from the real books themselves: while the preview shows, the groups in S are not the real ones */
@@ -2776,8 +2776,10 @@
     'g-code': function (el) { var gid = el.dataset.id; busy('code', CLD.groupCode(gid)).then(function () { groupRefresh(); }, function (e) { if (/permission/.test((e && e.code) || '')) toast(T('g_not_open'), true, 6000); else cloudFail(e); }); },
     'g-sw': function (el) {
       var b = ownBook(), v = b && b.viewers.filter(function (o) { return o.uid === el.dataset.id; })[0], k = el.dataset.k; if (!v || SWK.indexOf(k) < 0) return;
-      var on = el.getAttribute('aria-checked') !== 'true', sw = swOf(v); sw[k] = on; el.setAttribute('aria-checked', String(on));
-      CLD.setSwitches(v.uid, sw).then(function () { Object.assign(v, sw); }, function (e) { el.setAttribute('aria-checked', String(!on)); cloudFail(e); });
+      var on = el.getAttribute('aria-checked') !== 'true', sw = swOf(v); if (k === 'ret' && !sw.claims) return;
+      sw[k] = on; if (k === 'claims') sw.ret = on;   // retention goes with the claims it is held from (and comes back with them)
+      el.setAttribute('aria-checked', String(on));
+      CLD.setSwitches(v.uid, sw).then(function () { Object.assign(v, sw); groupRefresh(); }, function (e) { el.setAttribute('aria-checked', String(!on)); cloudFail(e); });
     },
     'pv-person': function (el) { var b = ownBook(), v = b && b.viewers.filter(function (o) { return o.uid === el.dataset.id; })[0]; if (v) previewStart(el.dataset.g, swOf(v)); },
     'g-pick': function (el) {
