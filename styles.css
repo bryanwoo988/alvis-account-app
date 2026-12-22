@@ -771,3 +771,12 @@ main > .gsec + .pgrid, main > .gsec + .gsec-none { margin-top: 10px; }
 .bk-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px; }
 .set-t .d.due { color: var(--out); font-weight: 600; }
 .set-a.open svg { transform: rotate(90deg); }
+
+/* No zoom from taps. Tapping twice quickly (the bottom menu, any button) must not zoom the page: 'manipulation' keeps scrolling and two-finger zoom and drops only the double-tap zoom. */
+html, body, button, a, input, select, textarea, label, summary, [data-act], [data-go], .nav, .nav * { touch-action: manipulation; }
+/* iPhone zooms the page in when a box with letters smaller than 16px is tapped, and does not zoom back. On phones every box is 16px. */
+@media (max-width: 899px), (pointer: coarse) {
+  input, select, textarea, .search input, .chsel select, .chdates input, .filters-2 select { font-size: 16px; }
+  .field input.money { font-size: 20px; }
+  .wcode { font-size: 24px; }
+}

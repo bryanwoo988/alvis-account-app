@@ -1,6 +1,12 @@
 /* Alvis Account: screens, forms and saving. Calculations live in core.js, words in i18n.js. */
 (function () {
   'use strict';
+  /* iPhone and iPad zoom the page in when a box is tapped and leave it zoomed. With a top scale of 1 they stop doing that; two-finger zoom still works there.
+     Only for them: on Android the same setting would switch two-finger zoom off. */
+  try {
+    var vpm = document.querySelector('meta[name="viewport"]');
+    if (vpm && (/iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))) vpm.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1');
+  } catch (e) { /* the page works without it */ }
   var K = window.AcctCore, I18N = window.AcctI18n;
   var COLLS = ['projects', 'parties', 'docs', 'pays'];
   var ALLC = COLLS.concat(['log', 'rems', 'quotes']);   /* log = the change history: lines are only ever added. quotes = tenders */
@@ -2063,11 +2069,17 @@
   }
 
   /* ---------- version history and sharing ---------- */
+  /* when a version came out: its date and time on this phone's clock (c.at is the moment it was published); the date alone where the time is not known */
+  function verWhen(c) {
+    var d = c.at ? new Date(c.at) : null, p = function (n) { return (n < 10 ? '0' : '') + n; };
+    if (!d || isNaN(d)) return fdate(c.date);
+    return fdate(d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
   function versionSheet() {
     var list = window.CHANGELOG || [];
     openSheet({ title: T('version_history'), body: list.length ? '<div class="stack" style="gap:12px">' + list.map(function (c) {
       var items = (c.items && (c.items[lang] || c.items.zh)) || [];
-      return '<div class="ver"><div class="ver-h"><b>v' + esc(c.v) + '</b><span>' + esc(fdate(c.date)) + '</span></div><ul class="sum">' + items.map(function (o) { return '<li>' + esc(o) + '</li>'; }).join('') + '</ul></div>';
+      return '<div class="ver"><div class="ver-h"><b>v' + esc(c.v) + '</b><span>' + esc(verWhen(c)) + '</span></div><ul class="sum">' + items.map(function (o) { return '<li>' + esc(o) + '</li>'; }).join('') + '</ul></div>';
     }).join('') + '</div>' : '<div class="empty">' + h('stmt_none') + '</div>' });
   }
   function loadScript(src) {
