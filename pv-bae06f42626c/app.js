@@ -1202,7 +1202,7 @@
     var own = ownBook(), code = groupCodeOf(gid), ppl = groupPeople(gid), x = '';
     x += '<div class="set-c"><div class="set-r set-in" id="w-f-gname"><label class="set-l" for="f-gname">' + h('g_name') + '</label><input id="f-gname" type="text" maxlength="40" value="' + esc(g.name) + '" autocomplete="off"></div></div>';
     x += '<section class="set-g"><h3 class="set-h">' + h('g_projects_h') + '</h3>' + (S.projects.length ? '<div class="set-c">' + S.projects.slice().sort(projSort).map(function (p) {
-      var on = inGroup(p, gid), also = projGroups(p).filter(function (x) { return x !== gid; }), other = also.length ? T('g_also', groupNames(also)) : (p.client || '');
+      var on = inGroup(p, gid), also = projGroups(p).filter(function (x) { return x !== gid; }), other = also.length ? T(on ? 'g_also' : 'g_in_other', groupNames(also)) : (p.client || '');
       return '<button type="button" class="set-r tap gpick" role="switch" aria-checked="' + on + '" data-act="g-pick" data-id="' + esc(p.id) + '" data-g="' + esc(gid) + '"><span class="gck">' + ic('check') + '</span><span class="set-t"><b>' + esc(p.name) + '</b>' + (other ? '<span class="d">' + esc(other) + '</span>' : '') + '</span></button>';
     }).join('') + '</div>' : '<p class="set-n">' + h('g_no_projects') + '</p>') + '</section>';
     if (CLD) {
@@ -1847,7 +1847,7 @@
     var pg = projGroups(p);
     var groupF = !hasGroup ? '' : '<div class="field" id="w-f-group"><div class="lab-r"><span class="lab">' + h('g_field') + '</span>' + info('group') + '</div><div class="gchips">' +
       gs.map(function (g) { return '<label class="gchip"><input type="checkbox" id="f-g-' + esc(g.id) + '" data-gid="' + esc(g.id) + '"' + (pg.indexOf(g.id) >= 0 ? ' checked' : '') + '><span>' + esc(g.name) + '</span></label>'; }).join('') +
-      '<label class="gchip add"><input type="checkbox" id="f-g-new"><span>' + ic('plus') + h('g_new_opt') + '</span></label></div><div class="help">' + h('g_field_help') + '</div></div>' +
+      '<label class="gchip add"><input type="checkbox" id="f-g-new"><span>' + h('g_new_opt') + '</span></label></div><div class="help">' + h('g_field_help') + '</div></div>' +
       '<div id="newgroup" hidden>' + fText('f-newgroup', T('g_name'), '', { ph: T('g_name_ph') }) + '</div>';
     var rules = fDate('f-cpc', T('pf_cpc'), p.cpcDate, T('pf_cpc_help')) +
       '<div class="two">' + fText('f-retpct', T('pf_retpct'), p.retPct, { mode: 'decimal' }) + fText('f-retcap', T('pf_retcap'), p.retCapPct, { mode: 'decimal', help: T('pf_retcap_help') }) + '</div><div class="cf-sum" id="pf-cap"></div>' +
