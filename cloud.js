@@ -74,7 +74,7 @@
     var uid = CL.user.uid, own = null, ownKnown = false, people = [], v2 = null, joined = [], joinedKnown = false, theirs = {}, tidied = false, extras = {}, extrasOn = false;
     /* the name is the one in the settings; the name the document was made with only stands in until the settings have one (a name that was cleared stays cleared) */
     function entry(id, b, ppl, isV2) { var st = b.settings || {}; return { id: id, mine: true, first: id === uid, name: String(typeof st.company === 'string' ? st.company : (b.name || '')), codes: Object.assign({}, b.groupCodes || {}), viewers: ppl.slice(), v2: isV2, hidden: st.hidden === true, created: +b.created || 0, settings: st, dropNo: (b.dropNo && +b.dropNo.at) || 0 }; }
-    function peopleOf(snap) { var l = []; snap.forEach(function (d) { var a = d.data(); l.push({ uid: d.id, name: String(a.name || ''), email: String(a.email || ''), joined: +a.joined || 0, groups: Array.isArray(a.groups) ? a.groups.slice() : [], costs: a.costs === true }); }); l.sort(function (a, b) { return a.joined - b.joined; }); return l; }
+    function peopleOf(snap) { var l = []; snap.forEach(function (d) { var a = d.data(); l.push(Object.assign({ uid: d.id, name: String(a.name || ''), email: String(a.email || ''), joined: +a.joined || 0, groups: Array.isArray(a.groups) ? a.groups.slice() : [] }, swOf(a))); }); l.sort(function (a, b) { return a.joined - b.joined; }); return l; }
     function build() {
       if (!ownKnown || !joinedKnown || (own && CL.multi === null)) return;
       if (joined.some(function (id) { return !theirs[id] || !theirs[id].known; })) return;
@@ -83,7 +83,7 @@
       /* more companies only once the cloud has said this account may keep them (CL.multi): a copy of one that this device
          happens to hold does not count, or a company the cloud will not open could end up in the list */
       if (own && CL.multi === true) Object.keys(extras).forEach(function (id) { if (extras[id].data) list.push(entry(id, extras[id].data, extras[id].people, true)); });
-      joined.forEach(function (id) { var t = theirs[id]; if (t && t.acc) list.push({ id: id, mine: false, name: String((t.pub && t.pub.company) || ''), lim: { groups: (t.acc.groups || []).slice(), costs: t.acc.costs === true } }); });
+      joined.forEach(function (id) { var t = theirs[id]; if (t && t.acc) list.push({ id: id, mine: false, name: String((t.pub && t.pub.company) || ''), lim: Object.assign({ groups: (t.acc.groups || []).slice() }, swOf(t.acc)) }); });
       list.sort(function (a, b) { return (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (a.mine ? (b.first ? 1 : 0) - (a.first ? 1 : 0) || a.created - b.created || (a.id < b.id ? -1 : 1) : (a.name < b.name ? -1 : 1)); });
       CL.books = list; CL.booksKnown = true; CL.error = null; emit();
     }
@@ -253,12 +253,21 @@
     if (who === CL.user.uid) b.set(myDoc(), { joined: FV().arrayRemove(bookId) }, { merge: true });
     return b.commit();
   }
-  /* the owner lets one invited person see costs too, or not */
+  /* What the owner lets one invited person see, besides the projects themselves. Missing in their access document =
+     as before these switches came: claims and retention on, costs off, profit as costs (the cloud rules read it so too). */
+  var SW = ['claims', 'ret', 'costs', 'profit'];
+  function swOf(a) { a = a || {}; return { claims: a.claims !== false, ret: a.ret !== false, costs: a.costs === true, profit: a.profit === undefined ? a.costs === true : a.profit === true }; }
+  /* all four are written each time, so turning one on or off never moves another one along with it */
+  function setSwitches(who, sw) { var o = {}; SW.forEach(function (k) { o[k] = !!(sw && sw[k]); }); return bookRef(curId()).collection('access').doc(who).update(o); }
   function setCosts(who, on) { return bookRef(curId()).collection('access').doc(who).update({ costs: on === true }); }
 
   /* what an invited person may know of a project: no profit share, no notes */
-  var VP = ['name', 'client', 'contract', 'startDate', 'cpcDate', 'retPct', 'retCapPct', 'halfAtCpc', 'dlpMonths', 'termDays', 'createdAt'];
-  function safeProject(o) { var x = { g: String(o.groupId || '') }; VP.forEach(function (k) { if (o[k] !== undefined && o[k] !== null) x[k] = o[k]; }); return x; }
+  var VP = ['name', 'client', 'contract', 'startDate', 'cpcDate', 'retPct', 'retCapPct', 'halfAtCpc', 'relPct', 'dlpMonths', 'termDays', 'createdAt'];
+  /* the groups of a project: a list since 1.13.0 (groupIds), a single groupId before */
+  function groupsOf(o) { var l = Array.isArray(o.groupIds) ? o.groupIds : (o.groupId ? [o.groupId] : []), out = []; l.forEach(function (g) { g = typeof g === 'string' ? g : ''; if (g && out.indexOf(g) < 0 && out.length < 20) out.push(g); }); return out; }
+  function vpGroups(v) { return v ? (Array.isArray(v.gs) ? v.gs : (v.g ? [v.g] : [])) : []; }
+  /* the copy keeps its first group as g, for apps from before 1.13.0, and all of them as gs */
+  function safeProject(o) { var gs = groupsOf(o), x = { g: gs[0] || '', gs: gs }; VP.forEach(function (k) { if (o[k] !== undefined && o[k] !== null) x[k] = o[k]; }); return x; }
   function safeParty(o) { return { name: String(o.name || ''), kind: String(o.kind || '') }; }
   var CATS_DOC = '_cats';
   function safeCats(l) { return l.filter(function (c) { return c && typeof c.id === 'string'; }).slice(0, 60).map(function (c) { var o = { id: String(c.id).slice(0, 40) }; if (typeof c.name === 'string' && c.name) o.name = c.name.slice(0, 40); if (c.off === true) o.off = true; return o; }); }
@@ -280,7 +289,7 @@
     ALL.forEach(function (c) { known[c] = {}; });
     function clean(o) { var x = Object.assign({}, o); delete x.sat; delete x.lastLog; delete x.gone; delete x.usat; delete x.fat; return x; }
     /* keep the copies invited people read (vp, pub/info) the same as the real thing. Only writes what differs. */
-    var live = null, liveSure = false, vp = null, pub, sets = null, liveN = null, liveNSure = false, vn = null;
+    var live = null, liveSure = false, vp = null, pub, sets = null, liveN = null, liveNSure = false, vn = null, vg = null, vf = null, wantPf = null;
     /* Once the server has answered for the copies, the new rules are in force (and they never go back), so from
        then on a project and its copy are saved together: moving a project out of a group takes effect in that
        very save, also when this phone was offline at the time. */
@@ -292,7 +301,9 @@
       Object.keys(vn).forEach(function (id) { if (!seenN[id] && id !== CATS_DOC) { b.delete(ref.collection('vn').doc(id)); n++; } });
       /* the company's own cost categories (names it gave, ones it added), for invited people who may see costs: kept with the
          names of suppliers, which only they can read. No list of its own = no document. */
-      var wantC = Array.isArray(sets.cats) && sets.cats.length ? { cats: safeCats(sets.cats) } : null;
+      var wantC = null;
+      if (Array.isArray(sets.cats) && sets.cats.length) wantC = { cats: safeCats(sets.cats) };
+      if (Array.isArray(sets.kinds) && sets.kinds.length) { wantC = wantC || {}; wantC.kinds = safeCats(sets.kinds); }   // and its own kinds of supplier
       if (wantC ? (!vn[CATS_DOC] || !same(vn[CATS_DOC], wantC)) : !!vn[CATS_DOC]) { if (wantC) b.set(ref.collection('vn').doc(CATS_DOC), wantC); else b.delete(ref.collection('vn').doc(CATS_DOC)); n++; }
       live.forEach(function (p) { seen[p.id] = 1; var want = safeProject(p); if (!vp[p.id] || !same(vp[p.id], want)) { b.set(ref.collection('vp').doc(p.id), want); n++; } });
       Object.keys(vp).forEach(function (id) { if (!seen[id]) { b.delete(ref.collection('vp').doc(id)); n++; } });
@@ -301,7 +312,25 @@
       if (n || !pub || pub.company !== info.company || pub.currency !== info.currency) { b.set(ref.collection('pub').doc('info'), info, { merge: true }); n++; }
       if (n && n <= 450) b.commit().catch(function () { /* tried again at the next change */ });
     }
-    function mirrorSoon() { clearTimeout(timer); timer = setTimeout(mirror, 1200); }
+    /* One copy per group of each project (vg: what an invited person lists), and what each project made (vf: profit
+       only). Saved apart from the rest: under cloud rules from before 1.13.0 these two are refused, and the other
+       copies must not go down with them. */
+    function vgWant(p) { var s = safeProject(p), o = {}; s.gs.forEach(function (g) { o[g + '~' + p.id] = Object.assign({ p: p.id }, s, { g: g }); }); return o; }
+    function mirror2() {
+      if (!live || !liveSure) return;
+      var b = CL.db.batch(), n = 0, ids = {};
+      if (vg) {
+        var want = {}; live.forEach(function (p) { Object.assign(want, vgWant(p)); });
+        Object.keys(want).forEach(function (id) { if (!vg[id] || !same(vg[id], want[id])) { b.set(ref.collection('vg').doc(id), want[id]); n++; } });
+        Object.keys(vg).forEach(function (id) { if (!want[id]) { b.delete(ref.collection('vg').doc(id)); n++; } });
+      }
+      if (vf && wantPf) {
+        live.forEach(function (p) { ids[p.id] = 1; var w = wantPf[p.id]; if (w && (!vf[p.id] || !same(vf[p.id], w))) { b.set(ref.collection('vf').doc(p.id), w); n++; } });
+        Object.keys(vf).forEach(function (id) { if (!ids[id]) { b.delete(ref.collection('vf').doc(id)); n++; } });
+      }
+      if (n && n <= 450) b.commit().catch(function () { /* tried again at the next change */ });
+    }
+    function mirrorSoon() { clearTimeout(timer); timer = setTimeout(function () { mirror(); mirror2(); }, 1200); }
     var st = {
       cloud: true, strict: true, ro: false, bookId: bookId,
       start: function (onData, onSettings, onError) {
@@ -322,6 +351,8 @@
            phone made first would stay 'from the cache' for good and the copies would never be checked again. */
         var META = { includeMetadataChanges: true };
         unsubs.push(ref.collection('vp').onSnapshot(META, function (snap) { if (snap.metadata.fromCache) return; vp = {}; snap.forEach(function (d) { vp[d.id] = d.data(); }); ls('acct.v2', bookId); mirrorSoon(); }, function () { vp = null; }));
+        unsubs.push(ref.collection('vg').onSnapshot(META, function (snap) { if (snap.metadata.fromCache) return; vg = {}; snap.forEach(function (d) { vg[d.id] = d.data(); }); mirrorSoon(); }, function () { vg = null; }));
+        unsubs.push(ref.collection('vf').onSnapshot(META, function (snap) { if (snap.metadata.fromCache) return; vf = {}; snap.forEach(function (d) { vf[d.id] = d.data(); }); mirrorSoon(); }, function () { vf = null; }));
         unsubs.push(ref.collection('vn').onSnapshot(META, function (snap) { if (snap.metadata.fromCache) return; vn = {}; snap.forEach(function (d) { vn[d.id] = d.data(); }); mirrorSoon(); }, function () { vn = null; }));
         unsubs.push(ref.collection('pub').doc('info').onSnapshot(META, function (d) { if (d.metadata.fromCache) return; pub = d.exists ? d.data() : null; mirrorSoon(); }, function () { pub = undefined; }));
       },
@@ -346,7 +377,13 @@
             if (op.t === 'del') { if (op.log) b.update(d, { gone: true, lastLog: op.log, updatedAt: Date.now() }); else b.delete(d); }   // deleted entries stay, marked gone; an undo really removes
             else if (!exists) b.set(d, Object.assign({}, op.o, { lastLog: op.log || '', sat: FV().serverTimestamp() }));
             else b.update(d, op.log ? Object.assign({}, op.o, { lastLog: op.log }, op.fold ? { fat: FV().serverTimestamp() } : {}) : Object.assign({}, op.o));   // fat: the entry and its folded line are stamped in the same save
-            if (c === 'projects' && v2()) { if (op.t === 'del') b.delete(ref.collection('vp').doc(id)); else b.set(ref.collection('vp').doc(id), safeProject(op.o)); if (op.t === 'del' || !vp || !vp[id] || vp[id].g !== String(op.o.groupId || '')) bump = true; }
+            if (c === 'projects' && v2()) {
+              var was = vp && vp[id] ? vpGroups(vp[id]) : null, now = op.t === 'del' ? [] : groupsOf(op.o);
+              if (op.t === 'del') b.delete(ref.collection('vp').doc(id)); else b.set(ref.collection('vp').doc(id), safeProject(op.o));
+              /* the per-group copies too, when the server is known to take them: a group taken off goes in this same save */
+              if (vg) { var wv = op.t === 'del' ? {} : vgWant(Object.assign({}, op.o, { id: id })); (was || []).forEach(function (g) { if (!wv[g + '~' + id]) b.delete(ref.collection('vg').doc(g + '~' + id)); }); Object.keys(wv).forEach(function (k) { b.set(ref.collection('vg').doc(k), wv[k]); }); }
+              if (op.t === 'del' || !was || was.join('|') !== now.join('|')) bump = true;
+            }
             if (op.moved || (op.t === 'del' && (c === 'docs' || c === 'pays'))) bump = true;
             if (c === 'parties' && v2()) { if (op.t === 'del') b.delete(ref.collection('vn').doc(id)); else b.set(ref.collection('vn').doc(id), safeParty(op.o)); }
           } else if (op.t === 'del') b.delete(d);
@@ -367,6 +404,8 @@
         });
       },
       canFold: function () { return v2(); },   // folding edits needs the cloud rules that came with groups
+      /* what each project made, from the app's own sums: kept for the people who may see the profit (nothing else of the costs) */
+      profits: function (map) { var w = {}; Object.keys(map || {}).forEach(function (id) { var v = +map[id]; if (isFinite(v)) w[id] = { profit: Math.round(v * 100) / 100 }; }); if (!wantPf || JSON.stringify(w) !== JSON.stringify(wantPf)) { wantPf = w; mirrorSoon(); } },
       put: function (c, o) { return st.commit([{ t: 'put', c: c, o: o }]); },
       del: function (c, id) { return st.commit([{ t: 'del', c: c, id: id }]); },
       setSettings: function (s) { ref.update({ settings: s }).catch(function (e) { if (onFail) onFail(e); }); return Promise.resolve(); }
@@ -378,17 +417,17 @@
      One listener per group for its projects, then a small set per project, each asking for exactly what the
      rules allow, because the server refuses a question that could return anything more. */
   function viewStore(bookId) {
-    var ref = bookRef(bookId), uid = CL.user.uid, base = [], grp = {}, per = {}, acc = null, accKnown = false, costs = false, cb = null, names = {}, asked = {}, pubS = {}, vcats = null, tell = null;
-    function settingsOut() { if (tell) tell(Object.assign({}, pubS, costs && vcats ? { cats: vcats } : {})); }
+    var ref = bookRef(bookId), uid = CL.user.uid, base = [], grp = {}, per = {}, acc = null, accKnown = false, costs = false, sw = swOf(null), cb = null, names = {}, asked = {}, pubS = {}, vcats = null, vkinds = null, tell = null;
+    function settingsOut() { if (tell) tell(Object.assign({}, pubS, costs && vcats ? { cats: vcats } : {}, costs && vkinds ? { kinds: vkinds } : {})); }
     /* with costs on: the company's own cost categories, so a bill shows the name the company gave its category */
-    function askCats() { if (!costs) { vcats = null; return; } ref.collection('vn').doc(CATS_DOC).get().then(function (d) { vcats = d.exists && Array.isArray(d.data().cats) ? d.data().cats : null; settingsOut(); }, function () { /* not allowed, or offline: the built-in names */ }); }
+    function askCats() { if (!costs) { vcats = null; vkinds = null; return; } ref.collection('vn').doc(CATS_DOC).get().then(function (d) { vcats = d.exists && Array.isArray(d.data().cats) ? d.data().cats : null; vkinds = d.exists && Array.isArray(d.data().kinds) ? d.data().kinds : null; settingsOut(); }, function () { /* not allowed, or offline: the built-in names */ }); }
     function stopProject(pid) { if (per[pid]) { per[pid].off.forEach(function (u) { u(); }); delete per[pid]; } }
     function out(c) {
       if (!cb) return;
       var items = [], sure = accKnown && Object.keys(grp).every(function (g) { return grp[g].sure; });
       Object.keys(per).forEach(function (pid) {
         var p = per[pid];
-        if (c === 'projects') items.push(Object.assign({}, p.vp, { id: pid, groupId: p.vp.g || '' }));
+        if (c === 'projects') { var it = Object.assign({}, p.vp, { id: pid, groupId: p.vp.g || '', groupIds: vpGroups(p.vp) }); delete it.p; delete it.g; delete it.gs; if (p.pf) it.pf = p.pf; items.push(it); }
         else Object.keys(p[c] || {}).forEach(function (k) { items = items.concat(p[c][k]); sure = sure && p.sure[c + k]; });
       });
       if (c === 'parties') items = Object.keys(names).map(function (id) { return names[id]; }).filter(Boolean);
@@ -416,9 +455,25 @@
     function startProject(pid, vp, keep) {
       var p = per[pid] = keep || { off: [], vp: vp, sure: {} };
       var docs = ref.collection('docs').where('projectId', '==', pid), pays = ref.collection('pays').where('projectId', '==', pid), log = ref.collection('log').where('snap.projectId', '==', pid);
-      listen(pid, 'docs', 'a', costs ? docs : docs.where('type', '==', 'claim'));
-      listen(pid, 'pays', 'a', costs ? pays : pays.where('dir', '==', 'in'));
-      (costs ? ['claim', 'receive', 'bill', 'pay'] : ['claim', 'receive']).forEach(function (k) { listen(pid, 'log', k, log.where('kind', '==', k)); });
+      /* each question asks for exactly what this person's switches open, no more (the server refuses one that could) */
+      var inn = pays.where('dir', '==', 'in'), rcv = log.where('kind', '==', 'receive');
+      if (sw.claims && sw.costs) listen(pid, 'docs', 'a', docs);
+      else { if (sw.claims) listen(pid, 'docs', 'c', docs.where('type', '==', 'claim')); if (sw.costs) listen(pid, 'docs', 'b', docs.where('type', '==', 'bill')); }
+      if (sw.claims && sw.ret && sw.costs) listen(pid, 'pays', 'a', pays);
+      else {
+        if (sw.costs) listen(pid, 'pays', 'o', pays.where('dir', '==', 'out'));
+        if (sw.claims && sw.ret) listen(pid, 'pays', 'i', inn);
+        else if (sw.claims) { listen(pid, 'pays', 'ic', inn.where('kind', '==', 'claim')); listen(pid, 'pays', 'io', inn.where('kind', '==', 'other')); }
+        else if (sw.ret) listen(pid, 'pays', 'ir', inn.where('kind', '==', 'retention'));
+      }
+      if (sw.claims) listen(pid, 'log', 'claim', log.where('kind', '==', 'claim'));
+      if (sw.claims && sw.ret) listen(pid, 'log', 'receive', rcv);
+      else if (sw.claims) { listen(pid, 'log', 'rc', rcv.where('snap.kind', '==', 'claim')); listen(pid, 'log', 'ro', rcv.where('snap.kind', '==', 'other')); }
+      else if (sw.ret) listen(pid, 'log', 'rr', rcv.where('snap.kind', '==', 'retention'));
+      if (sw.costs) ['bill', 'pay'].forEach(function (k) { listen(pid, 'log', k, log.where('kind', '==', k)); });
+      /* what the project made, worked out by the owner's app: only the profit */
+      if (sw.profit) p.off.push(ref.collection('vf').doc(pid).onSnapshot(function (d) { if (per[pid] !== p) return; p.pf = d.exists && isFinite(+d.data().profit) ? { profit: +d.data().profit } : null; out('projects'); }, function () { if (per[pid] === p) { p.pf = null; out('projects'); } }));
+      else p.pf = null;
     }
     /* the projects of every group this person is in */
     function projects() {
@@ -437,20 +492,26 @@
       Object.keys(per).forEach(function (pid) { var p = per[pid]; p.off.forEach(function (u) { u(); }); p.off = []; startProject(pid, p.vp, p); });
     }
     function onShow() { if (document.visibilityState !== 'hidden' && Date.now() - lastFresh > 60000) refresh(); }
+    /* A group's projects: the copies made for each group (vg, since 1.13.0, when a project can be in several), and the
+       older copies that name one group (vp with g), for books whose owner has an older app. Both lists, put together. */
     function startGroup(g, tries) {
-      var G = grp[g] = { vp: {}, sure: false, off: null, timer: null };
-      var un = ref.collection('vp').where('g', '==', g).onSnapshot({ includeMetadataChanges: true }, function (snap) {
-        if (grp[g] !== G) return; G.vp = {}; snap.forEach(function (d) { G.vp[d.id] = d.data(); }); G.sure = !snap.metadata.fromCache; projects();
+      var G = grp[g] = { vp: {}, a: {}, b: {}, sa: false, sb: false, sure: false, off: null, timer: null };
+      function both() { G.vp = Object.assign({}, G.b, G.a); G.sure = G.sa && G.sb; projects(); }
+      var ua = ref.collection('vg').where('g', '==', g).onSnapshot({ includeMetadataChanges: true }, function (snap) {
+        if (grp[g] !== G) return; G.a = {}; snap.forEach(function (d) { var o = d.data(); if (o && typeof o.p === 'string' && o.p) G.a[o.p] = o; }); G.sa = !snap.metadata.fromCache; both();
+      }, function () { if (grp[g] !== G) return; G.a = {}; G.sa = true; both(); });   // refused under older cloud rules: the older copies alone
+      var ub = ref.collection('vp').where('g', '==', g).onSnapshot({ includeMetadataChanges: true }, function (snap) {
+        if (grp[g] !== G) return; G.b = {}; snap.forEach(function (d) { G.b[d.id] = d.data(); }); G.sb = !snap.metadata.fromCache; both();
       }, function () {   // refused or cut off: show nothing of this group, and ask again a little later (a few times)
-        if (grp[g] !== G) return; G.vp = {}; G.sure = true; projects();
+        if (grp[g] !== G) return; G.b = {}; G.sb = true; both();
         if ((tries || 0) < 4) G.timer = setTimeout(function () { if (grp[g] === G) { stopGroup(g); startGroup(g, (tries || 0) + 1); } }, 3000);
       });
-      G.off = function () { clearTimeout(G.timer); un(); };
+      G.off = function () { clearTimeout(G.timer); ua(); ub(); };
     }
     var st = {
       cloud: true, strict: true, ro: true, bookId: bookId,
       /* what this person was given: how many groups, and whether costs too. known: false until the server said */
-      lim: function () { return { known: accKnown, groups: acc && Array.isArray(acc.groups) ? acc.groups.length : 0, costs: costs }; },
+      lim: function () { return Object.assign({ known: accKnown, groups: acc && Array.isArray(acc.groups) ? acc.groups.length : 0 }, sw); },
       start: function (onData, onSettings, onError) {
         cb = onData; tell = onSettings;
         onData('rems', [], true); onData('quotes', [], true);
@@ -462,8 +523,8 @@
             var r = p.exists ? +p.data().rev || 0 : 0; if (rev !== null && r !== rev && !p.metadata.fromCache) refresh(); if (!p.metadata.fromCache) rev = r;
             pubS = p.exists ? { company: p.data().company || '', currency: p.data().currency || '' } : {}; settingsOut(); askCats();
           }, function () { pubOn = false; pubS = {}; settingsOut(); })); }
-          var want = acc && Array.isArray(acc.groups) ? acc.groups.filter(function (g) { return typeof g === 'string' && g; }).slice(0, 20) : [], c = !!acc && acc.costs === true;
-          if (c !== costs) { Object.keys(per).forEach(stopProject); costs = c; names = {}; asked = {}; askCats(); settingsOut(); }
+          var want = acc && Array.isArray(acc.groups) ? acc.groups.filter(function (g) { return typeof g === 'string' && g; }).slice(0, 20) : [], nsw = swOf(acc); if (!nsw.claims) nsw.ret = false;   // retention is held from the claims: none without them
+          if (JSON.stringify(nsw) !== JSON.stringify(sw)) { Object.keys(per).forEach(stopProject); sw = nsw; costs = sw.costs; names = {}; asked = {}; askCats(); settingsOut(); }
           Object.keys(grp).forEach(function (g) { if (want.indexOf(g) < 0) stopGroup(g); });
           want.forEach(function (g) { if (!grp[g]) startGroup(g); });
           projects();
@@ -563,7 +624,7 @@
     multi: function () { return CL.multi === true; },
     createBook: createBook, peek: peek, alive: alive,
     push: push,
-    signIn: signIn, signOut: signOut, createOwn: createOwn, dropBook: dropBook, groupCode: groupCode, dropGroup: dropGroup, join: join, drop: drop, setCosts: setCosts, openStore: openStore, okCode: okCode,
+    signIn: signIn, signOut: signOut, createOwn: createOwn, dropBook: dropBook, groupCode: groupCode, dropGroup: dropGroup, join: join, drop: drop, setCosts: setCosts, setSwitches: setSwitches, swOf: swOf, openStore: openStore, okCode: okCode,
     /* local testing against the emulator only: sign in as a made-up Google person */
     testSignIn: function (p) { if (!CFG || !CFG.emulatorHost) return Promise.reject(new Error('emulator only')); return CL.auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(JSON.stringify(p))); }
   };

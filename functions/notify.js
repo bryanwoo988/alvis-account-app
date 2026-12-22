@@ -43,17 +43,26 @@ module.exports = ({ db, FieldValue, getMessaging, K, I18N }) => {
   }
 
   /* Who may hear about a history line: exactly the people the cloud rules let read that line.
-     A claim or money received: everyone invited to the group its project is in. A bill or a payment out: those of
-     them the owner switched costs on for. Anything else (projects, suppliers, tenders): nobody but the owner.
-     The group is read from the project's safe copy (vp), the same place the rules read it. */
+     A claim: everyone invited to one of its project's groups, with claims on (on unless the owner switched it off).
+     Money received: the same, with retention on instead when it is retention paid back. A bill or a payment out: those
+     the owner switched costs on for. Anything else (projects, suppliers, tenders): nobody but the owner.
+     The groups are read from the project's safe copy (vp), the same place the rules read them. */
+  function swOf(a) { a = a || {}; return { claims: a.claims !== false, ret: a.ret !== false, costs: a.costs === true }; }
+  function mayHear(kind, snapKind, a) {
+    const s = swOf(a);
+    if (kind === 'claim') return s.claims;
+    if (kind === 'receive') return (s.claims && s.ret) || (s.claims && (snapKind === 'claim' || snapKind === 'other')) || (s.ret && snapKind === 'retention');
+    if (kind === 'bill' || kind === 'pay') return s.costs;
+    return false;
+  }
   async function audience(bookId, l) {
-    const open = l.kind === 'claim' || l.kind === 'receive', cost = l.kind === 'bill' || l.kind === 'pay';
-    if (!open && !cost) return [];
+    if (!['claim', 'receive', 'bill', 'pay'].includes(l.kind)) return [];
     const pid = l.snap && l.snap.projectId; if (!pid || typeof pid !== 'string') return [];
-    const ref = db.collection('books').doc(bookId), vp = await ref.collection('vp').doc(pid).get(), g = vp.exists ? vp.data().g : '';
-    if (!g || typeof g !== 'string') return [];
-    const acc = await ref.collection('access').get();
-    return acc.docs.filter(d => { const a = d.data() || {}; return d.id !== l.by && d.id !== ownerOf(bookId) && Array.isArray(a.groups) && a.groups.includes(g) && (open || a.costs === true); }).map(d => d.id);
+    const ref = db.collection('books').doc(bookId), vp = await ref.collection('vp').doc(pid).get(), v = vp.exists ? vp.data() : {};
+    const gs = (Array.isArray(v.gs) ? v.gs : (v.g ? [v.g] : [])).filter(g => typeof g === 'string' && g);
+    if (!gs.length) return [];
+    const acc = await ref.collection('access').get(), sk = String((l.snap && l.snap.kind) || '');
+    return acc.docs.filter(d => { const a = d.data() || {}; return d.id !== l.by && d.id !== ownerOf(bookId) && Array.isArray(a.groups) && a.groups.some(g => gs.includes(g)) && mayHear(l.kind, sk, a); }).map(d => d.id);
   }
 
   /* An entry was edited or deleted after its ten minutes. Only the owner can write, so the owner knows already:

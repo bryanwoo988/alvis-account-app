@@ -71,6 +71,19 @@
     CAT_KEYS.forEach(function (k) { if (!seen[k]) out.push({ id: k, name: '', off: false, built: true }); });
     return out;
   }
+  /* the kinds of supplier / contractor: the company's own list, made the same way as its cost categories */
+  var KIND_KEYS = ['supplier', 'contractor', 'other'];
+  function kindList(settings) {
+    var raw = settings && Array.isArray(settings.kinds) ? settings.kinds : [], seen = {}, out = [];
+    raw.forEach(function (c) {
+      if (!c || typeof c.id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(c.id) || seen[c.id]) return;
+      var built = KIND_KEYS.indexOf(c.id) >= 0, name = typeof c.name === 'string' ? c.name.trim().slice(0, 40) : '';
+      if (!built && !name) return;
+      seen[c.id] = 1; out.push({ id: c.id, name: name, off: c.off === true, built: built });
+    });
+    KIND_KEYS.forEach(function (k) { if (!seen[k]) out.push({ id: k, name: '', off: false, built: true }); });
+    return out;
+  }
   /* ids: the ids of the company's own list, when there is one (an id that is not in it falls back as before) */
   function catKey(v, partyKind, ids) {
     if (ids && ids.indexOf(v) >= 0) return v;
@@ -94,8 +107,14 @@
     return r2(r);
   }
 
-  /* When the held retention comes back.
-     halfAtCpc: half on the completion date, the rest when the defects period ends. */
+  /* How much of the held retention is released on the completion date, in % (the rest when the defects period ends).
+     relPct: 0 to 100, typed by the owner. Projects from before it only know halfAtCpc (true = 50, false = 0). */
+  function releasePct(project) {
+    var v = project ? project.relPct : null;
+    if (v !== '' && v !== null && v !== undefined && isFinite(Number(v))) return Math.max(0, Math.min(100, Number(v)));
+    return project && project.halfAtCpc ? 50 : 0;
+  }
+  /* When the held retention comes back. */
   function retentionSchedule(project, held, received, today) {
     held = r2(held); received = r2(received);
     var out = { held: held, received: received, outstanding: r2(Math.max(0, held - received)), waiting: false, releases: [] };
@@ -106,11 +125,13 @@
     if (!cpc) {
       out.waiting = true;
       parts = [{ key: 'wait', amount: held, due: '' }];
-    } else if (project.halfAtCpc && dlp > 0) {
-      var first = r2(held / 2);
-      parts = [{ key: 'cpc', amount: first, due: cpc }, { key: 'dlp', amount: r2(held - first), due: addMonths(cpc, dlp) }];
     } else {
-      parts = [{ key: dlp > 0 ? 'dlp' : 'cpc', amount: held, due: addMonths(cpc, dlp) }];
+      var rel = releasePct(project);
+      if (dlp > 0 && rel > 0 && rel < 100) {
+        var first = r2(held * rel / 100);
+        parts = [{ key: 'cpc', amount: first, due: cpc }, { key: 'dlp', amount: r2(held - first), due: addMonths(cpc, dlp) }];
+      } else if (dlp > 0 && rel >= 100) parts = [{ key: 'cpc', amount: held, due: cpc }];
+      else parts = [{ key: dlp > 0 ? 'dlp' : 'cpc', amount: held, due: addMonths(cpc, dlp) }];
     }
     var left = received;
     out.releases = parts.map(function (p) {
@@ -316,6 +337,14 @@
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + escT(o.title), 'TRIGGER:PT9H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR']).join('\r\n') + '\r\n';
   }
 
+  /* the same event as a Google Calendar link: an all-day event the person confirms on Google's own page */
+  function gcalUrl(o) {
+    var d = String(o.date || '').replace(/-/g, ''), next = addDays(o.date, 1).replace(/-/g, '');
+    var q = ['action=TEMPLATE', 'text=' + encodeURIComponent(String(o.title || '')), 'dates=' + d + '/' + next, 'details=' + encodeURIComponent(String(o.desc || ''))];
+    if (o.rrule) q.push('recur=' + encodeURIComponent('RRULE:' + o.rrule));
+    return 'https://calendar.google.com/calendar/render?' + q.join('&');
+  }
+
   /* CSV text, with a BOM so Excel reads the Chinese correctly */
   function toCSV(rows) {
     return '\ufeff' + rows.map(function (r) {
@@ -393,8 +422,8 @@
 
   var api = { num: num, r2: r2, todayISO: todayISO, parseISO: parseISO, addDays: addDays, addMonths: addMonths,
     daysBetween: daysBetween, parseMoney: parseMoney, fmtNum: fmtNum, newId: newId, suggestRetention: suggestRetention,
-    retentionSchedule: retentionSchedule, compute: compute, toCSV: toCSV, demoData: demoData,
-    CAT_KEYS: CAT_KEYS, catKey: catKey, catList: catList, partyStatement: partyStatement, icsEvent: icsEvent };
+    retentionSchedule: retentionSchedule, releasePct: releasePct, compute: compute, toCSV: toCSV, demoData: demoData,
+    CAT_KEYS: CAT_KEYS, catKey: catKey, catList: catList, KIND_KEYS: KIND_KEYS, kindList: kindList, partyStatement: partyStatement, icsEvent: icsEvent, gcalUrl: gcalUrl };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AcctCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

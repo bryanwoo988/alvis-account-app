@@ -8,6 +8,8 @@ rules_version = '2';
 //    group's code gets an access document of their own, listing that group. They may then read, and never change:
 //      the claims and the money received of the projects in their groups, and the history of those entries;
 //      the bills and payments of those projects too, and the names on them, but only once the owner switches costs on for them.
+//    The owner has a few switches for each person: claims and money received (on unless switched off), retention
+//    (on unless switched off), costs (off unless switched on), profit (off unless switched on). The owner's share: never.
 //    They never read the books document, the projects themselves (which hold the profit share), the suppliers
 //    and contractors themselves (phone numbers, notes), the other
 //    people's access documents, the reminders, the tenders, or anything of a project outside their groups.
@@ -51,9 +53,19 @@ service cloud.firestore {
       function accPath() { return /databases/$(db)/documents/books/$(bookId)/access/$(uid()); }
       function invited() { return signedIn() && exists(accPath()); }
       function acc() { return get(accPath()).data; }
-      function groupOf(pid) { return get(/databases/$(db)/documents/books/$(bookId)/vp/$(pid)).data.g; }
-      function sees(pid) { return invited() && pid is string && groupOf(pid) in acc().groups; }
-      function seesCosts(pid) { return invited() && acc().costs == true && pid is string && groupOf(pid) in acc().groups; }
+      // A project may be in several groups: its copy lists them (gs), and keeps the first as g for older apps.
+      // Someone sees a project when one of its groups is one of theirs.
+      function inGroups(d) { return ('gs' in d && d.gs is list && d.gs.hasAny(acc().groups)) || d.get('g', '') in acc().groups; }
+      function sees(pid) { return invited() && pid is string && inGroups(get(/databases/$(db)/documents/books/$(bookId)/vp/$(pid)).data); }
+      // What the owner switched on for this person. Missing = as before the switches: claims and retention on,
+      // costs off, and the profit as costs (someone who saw costs could work it out).
+      function claimsOn() { return acc().get('claims', true) == true; }
+      function retOn() { return acc().get('ret', true) == true; }
+      function costsOn() { return acc().get('costs', false) == true; }
+      function profitOn() { return acc().get('profit', acc().get('costs', false)) == true; }
+      function seesCosts(pid) { return invited() && costsOn() && sees(pid); }
+      // money received: a payment for a claim (or other money in) with claims on, retention paid back with retention on
+      function inOk(kind) { return (claimsOn() && retOn()) || (claimsOn() && kind in ['claim', 'other']) || (retOn() && kind == 'retention'); }
 
       // The books document: the owner only. ("members" is from before groups: it now only ever holds the owner,
       // and the owner's app empties what an older version left in it.)
@@ -108,14 +120,27 @@ service cloud.firestore {
 
       // a copy of each project without the owner-only fields, with the id of its group (g)
       match /vp/{pid} {
+        allow read: if owner() || (invited() && inGroups(resource.data));
+        allow write: if owner();
+      }
+
+      // One more copy of a project for each of its groups (id: group~project), with that group as g: the list an
+      // invited person asks for, one group at a time. What they may then read of the project goes by vp above.
+      match /vg/{id} {
         allow read: if owner() || (invited() && resource.data.g in acc().groups);
+        allow write: if owner();
+      }
+
+      // what each project made (profit only, nothing else of the costs), for the people the owner lets see it
+      match /vf/{pid} {
+        allow read: if owner() || (invited() && profitOn() && sees(pid));
         allow write: if owner();
       }
 
       // the name and kind of each supplier and contractor, and nothing else about them (no phone, no notes).
       // With costs on, an invited person reads one at a time, by the id on a bill they can see. Never the list.
       match /vn/{id} {
-        allow get: if owner() || (invited() && acc().costs == true);
+        allow get: if owner() || (invited() && costsOn());
         allow list: if owner();
         allow write: if owner();
       }
@@ -124,7 +149,8 @@ service cloud.firestore {
       // An invited person reads the lines of the entries they may read, and no others.
       match /log/{id} {
         allow read: if owner()
-          || (resource.data.kind in ['claim', 'receive'] && sees(resource.data.snap.projectId))
+          || (resource.data.kind == 'claim' && invited() && claimsOn() && sees(resource.data.snap.projectId))
+          || (resource.data.kind == 'receive' && invited() && inOk(resource.data.snap.get('kind', '')) && sees(resource.data.snap.projectId))
           || (resource.data.kind in ['bill', 'pay'] && seesCosts(resource.data.snap.projectId));
         allow create: if owner()
           && request.resource.data.sat == request.time
@@ -167,9 +193,12 @@ service cloud.firestore {
             && line(request.resource.data.lastLog).act in acts;
         }
         allow read: if isBooks() && (owner()
-          || (coll == 'docs' && resource.data.type == 'claim' && sees(resource.data.projectId))
-          || (coll == 'pays' && resource.data.dir == 'in' && sees(resource.data.projectId))
-          || ((coll == 'docs' || coll == 'pays') && seesCosts(resource.data.projectId)));
+          || (coll == 'docs' && invited() && sees(resource.data.projectId)
+            && ((claimsOn() && costsOn()) || (claimsOn() && resource.data.type == 'claim') || (costsOn() && resource.data.type == 'bill')))
+          || (coll == 'pays' && invited() && sees(resource.data.projectId)
+            && ((claimsOn() && retOn() && costsOn())
+              || (resource.data.dir == 'in' && inOk(resource.data.get('kind', '')))
+              || (resource.data.dir == 'out' && costsOn()))));
         allow create: if isBooks() && owner()
           && request.resource.data.sat == request.time
           && logged(['add']);
