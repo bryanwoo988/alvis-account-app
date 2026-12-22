@@ -595,19 +595,18 @@ html.dark .toast.bad { color: #1a0605; }
 .share-n { text-align: center; }
 
 /* ---- welcome page (signed out): the app's own colours and logo on top, a card below. Like Map Notes. ---- */
-#welcome { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 70; overflow: hidden; color: #fff; --wh-top: calc(env(safe-area-inset-top, 0px) + 66px);
-  background: radial-gradient(120% 80% at 50% 30%, #5d8dff 0%, #2f60e8 48%, #173ab0 100%); }
+#welcome { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 70; overflow: hidden; display: flex; flex-direction: column; color: #fff;
+  background: radial-gradient(120% 80% at 50% 28%, #5d8dff 0%, #2f60e8 48%, #173ab0 100%); }
 #welcome[hidden] { display: none; }
 #welcome.leave { opacity: 0; transition: opacity .3s ease; }
 html.welcoming, html.welcoming body { overflow: hidden; }
-#welcome .rings { position: absolute; left: 50%; top: calc(var(--wh-top) + 48px); }
-#welcome .rings i { position: absolute; left: 0; top: 0; border: 1.5px solid rgba(255, 255, 255, .13); border-radius: 50%; transform: translate(-50%, -50%); }
-#welcome .hero { position: absolute; left: 0; right: 0; top: var(--wh-top); display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 20px; transition: opacity .2s; }
-#welcome .wlogo { width: 96px; height: 96px; border-radius: 27px; overflow: hidden; box-shadow: 0 18px 40px rgba(8, 20, 70, .38), 0 0 0 1.5px rgba(255, 255, 255, .28); }
-#welcome .wlogo svg { width: 100%; height: 100%; display: block; }
-#welcome .tt { margin-top: 20px; font-size: 29px; font-weight: 800; letter-spacing: -.01em; line-height: 1.15; }
-#welcome .ss { margin-top: 6px; font-size: 14.5px; font-weight: 600; opacity: .86; }
-#welcome .hero.small { opacity: 0; }
+.whero { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: calc(env(safe-area-inset-top, 0px) + 54px) 20px 20px; }
+.whero .rings { position: absolute; left: 50%; top: calc(50% - 8px); }
+.whero .rings i { position: absolute; left: 0; top: 0; border: 1.5px solid rgba(255, 255, 255, .13); border-radius: 50%; transform: translate(-50%, -50%); }
+.whero .wlogo { position: relative; width: 96px; height: 96px; flex: none; border-radius: 27px; overflow: hidden; box-shadow: 0 18px 40px rgba(8, 20, 70, .38), 0 0 0 1.5px rgba(255, 255, 255, .28); }
+.whero .wlogo svg { width: 100%; height: 100%; display: block; }
+.whero .tt { position: relative; margin-top: 20px; font-size: 29px; font-weight: 800; letter-spacing: -.01em; line-height: 1.15; }
+.whero .ss { position: relative; margin-top: 6px; font-size: 14.5px; font-weight: 600; opacity: .88; }
 .wlang { position: absolute; z-index: 2; top: calc(env(safe-area-inset-top, 0px) + 12px); right: 16px; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 11px; border-radius: 18px; background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .32); color: #fff; font-size: 14px; font-weight: 700; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .wlang svg { width: 16px; height: 16px; }
 .wlang span { font-size: 11px; opacity: .85; }
@@ -616,7 +615,7 @@ html.welcoming, html.welcoming body { overflow: hidden; }
 .wmenu button { width: 100%; height: 46px; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; border: 0; border-radius: 12px; background: none; font-size: 15.5px; font-weight: 600; color: inherit; }
 .wmenu button.on { background: var(--accent-soft); color: var(--accent); }
 .wmenu button svg { width: 18px; height: 18px; }
-.wcard { position: absolute; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 520px; max-height: calc(100% - env(safe-area-inset-top, 0px) - 58px); overflow-y: auto; display: flex; flex-direction: column; background: var(--surface); color: var(--ink); border-radius: 30px 30px 0 0; padding: 26px 22px calc(env(safe-area-inset-bottom, 0px) + 18px); box-shadow: 0 -10px 40px rgba(6, 16, 60, .28); animation: wup .45s cubic-bezier(.2, .9, .25, 1); }
+.wcard { position: relative; flex: none; width: 100%; max-width: 520px; margin: auto auto 0; max-height: calc(100% - env(safe-area-inset-top, 0px) - 58px); overflow-y: auto; display: flex; flex-direction: column; background: var(--surface); color: var(--ink); border-radius: 30px 30px 0 0; padding: 26px 22px calc(env(safe-area-inset-bottom, 0px) + 18px); box-shadow: 0 -10px 40px rgba(6, 16, 60, .28); animation: wup .45s cubic-bezier(.2, .9, .25, 1); }
 @keyframes wup { from { transform: translateY(100%); } }
 .wcard.still { animation: none; }
 .wcard h2 { margin: 0 0 6px; font-size: 23px; font-weight: 800; letter-spacing: -.01em; }
@@ -631,7 +630,7 @@ html.dark .wbtn.g { background: #131314; border-color: #8e918f; color: #e3e3e3; 
 .wsub { text-align: center; font-size: 12.5px; color: var(--ink-2); margin: 8px 0 0; }
 .wor { display: flex; align-items: center; gap: 12px; color: var(--ink-2); font-size: 13px; margin: 14px 0; }
 .wor:before, .wor:after { content: ""; flex: 1; height: 1px; background: var(--line); }
-.wlinks { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.wlinks { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px 10px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
 .wlink { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 10px; border: 0; border-radius: 12px; background: none; color: var(--accent); font-size: 14px; font-weight: 700; }
 .wlink svg { width: 18px; height: 18px; }
 .wback { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; padding: 0 6px 0 0; min-height: 32px; font-size: 14.5px; font-weight: 700; color: var(--ink-2); margin: -8px 0 10px -6px; }
@@ -649,15 +648,17 @@ html.dark .wbtn.g { background: #131314; border-color: #8e918f; color: #e3e3e3; 
 @keyframes wspin { to { transform: rotate(360deg); } }
 .wload b { font-size: 17px; font-weight: 700; } .wload span { font-size: 13.5px; color: var(--ink-2); }
 @media (max-height: 700px) {
-  #welcome { --wh-top: calc(env(safe-area-inset-top, 0px) + 18px); }
-  #welcome .wlogo { width: 68px; height: 68px; border-radius: 20px; }
-  #welcome .tt { margin-top: 12px; font-size: 23px; }
-  #welcome .ss { display: none; }
+  .whero { padding-top: calc(env(safe-area-inset-top, 0px) + 46px); padding-bottom: 12px; }
+  .whero .wlogo { width: 64px; height: 64px; border-radius: 19px; }
+  .whero .tt { margin-top: 10px; font-size: 22px; }
+  .whero .ss { display: none; }
   .wcard { padding-top: 20px; } .wlead { margin-bottom: 14px; } .wor { margin: 10px 0; }
 }
 @media (min-width: 700px) and (min-height: 720px) {
-  .wcard { bottom: auto; top: calc(var(--wh-top) + 216px); max-width: 440px; max-height: calc(100% - var(--wh-top) - 240px); border-radius: 28px; padding-bottom: 20px; animation: none; }
-  .wcard.tall { top: calc(var(--wh-top) + 40px); max-height: calc(100% - var(--wh-top) - 64px); }
+  #welcome { justify-content: center; }
+  .whero { flex: none; padding-bottom: 30px; }
+  .wcard { margin: 0 auto 7vh; max-width: 440px; max-height: 62%; border-radius: 28px; padding-bottom: 20px; animation: none; }
+  .wcard.tall { margin: auto; max-height: 84%; }
 }
 
 /* ---- "Add to Home Screen": three steps, pictures first ---- */

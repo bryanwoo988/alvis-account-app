@@ -110,7 +110,7 @@
     install: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M12 7.5v6"/><path d="m9.5 11.5 2.5 2.5 2.5-2.5"/>',
     phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18h3"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.500 5.6 12 3z"/>',
-    ticket: '<path d="M4 8.5A1.500 1.500 0 0 1 5.500 7h13A1.500 1.500 0 0 1 20 8.500V10a2 2 0 0 0 0 4v1.500a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 15.500V14a2 2 0 0 0 0-4z"/><path d="M14 7v10" stroke-dasharray="1.500 2.500"/>',
+    invite: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4.5 8.5 7.5 5 7.5-5"/>',
     trash: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>',
     qr: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 19h1"/>'
   };
@@ -765,7 +765,7 @@
     var old = $('w-code'); if (old) W.code = old.value;
     var gBtn = function (label) { return '<button type="button" class="wbtn g" data-act="w-google"' + (CLD.known() ? '' : ' aria-busy="true"') + '>' + GLOGO + '<span>' + h(label) + '</span></button>'; };
     var back = '<button type="button" class="wback" data-act="w-step" data-v="start">' + ic('back') + h('w_back') + '</button>';
-    var links = '<div class="wlinks">' + (pendingJoin ? '' : '<button type="button" class="wlink" data-act="w-step" data-v="code">' + ic('ticket') + h('w_code_link') + '</button>') +
+    var links = '<div class="wlinks">' + (pendingJoin ? '' : '<button type="button" class="wlink" data-act="w-step" data-v="code">' + ic('invite') + h('w_code_link') + '</button>') +
       (isStandalone() ? '' : '<button type="button" class="wlink" data-act="w-step" data-v="a2hs">' + ic('phone') + h('a2_title') + '</button>') + '</div>';
     var card;
     if (W.busy) card = '<div class="wload"><div class="wspin"></div><b>' + h(W.busy === 'books' ? 'w_loading' : 'w_signing') + '</b>' + (W.busy === 'google' ? '<span>' + h('w_sign_hint') + '</span>' : '') + '</div>';
@@ -773,14 +773,13 @@
     else if (W.step === 'code') card = back + '<h2>' + h('w_code_title') + '</h2><p class="wlead">' + h('w_code_lead') + '</p>' +
       '<input id="w-code" class="wcode" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="12" placeholder="ABC234" value="' + esc(W.code) + '" aria-label="' + h('cl_code') + '">' +
       '<p class="werr"' + (W.bad ? '' : ' hidden') + '>' + h('cl_bad_code') + '</p>' + gBtn('w_code_go');
-    else if (pendingJoin) card = '<div class="winv"><span class="winv-i">' + ic('ticket') + '</span><span><b>' + h('w_inv') + '</b><small>' + h('w_inv_code', pendingJoin) + '</small></span></div>' +
+    else if (pendingJoin) card = '<div class="winv"><span class="winv-i">' + ic('invite') + '</span><span><b>' + h('w_inv') + '</b><small>' + h('w_inv_code', pendingJoin) + '</small></span></div>' +
       gBtn('w_code_go') + '<div class="wor">' + h('w_or') + '</div><button type="button" class="wbtn gst" data-act="w-guest">' + h('w_guest') + '</button>' + links;
     else card = '<h2>' + h('w_title') + '</h2><p class="wlead">' + h('w_lead') + '</p>' + gBtn('w_google') +
       '<div class="wor">' + h('w_or') + '</div><button type="button" class="wbtn gst" data-act="w-guest">' + h('w_guest') + '</button><p class="wsub">' + h('w_guest_sub') + '</p>' + links;
     var tall = !W.busy && (W.step === 'a2hs' || W.step === 'code');
-    w.innerHTML = '<div class="rings" aria-hidden="true">' + [220, 340, 470, 620].map(function (d) { return '<i style="width:' + d + 'px;height:' + d + 'px"></i>'; }).join('') + '</div>' +
-      '<button type="button" class="wlang" data-act="w-menu" aria-haspopup="true" aria-expanded="' + W.menu + '">' + ic('globe') + esc(I18N[lang].lang_name) + '<span aria-hidden="true">▾</span></button>' +
-      '<div class="hero' + (tall ? ' small' : '') + '"><div class="wlogo">' + BRAND + '</div><div class="tt">' + h('app_name') + '</div><div class="ss">' + h('w_tag') + '</div></div>' +
+    w.innerHTML = '<button type="button" class="wlang" data-act="w-menu" aria-haspopup="true" aria-expanded="' + W.menu + '">' + ic('globe') + esc(I18N[lang].lang_name) + '<span aria-hidden="true">▾</span></button>' +
+      (tall ? '' : '<div class="whero"><div class="rings" aria-hidden="true">' + [220, 340, 470, 620].map(function (d) { return '<i style="width:' + d + 'px;height:' + d + 'px"></i>'; }).join('') + '</div><div class="wlogo">' + BRAND + '</div><div class="tt">' + h('app_name') + '</div><div class="ss">' + h('w_tag') + '</div></div>') +
       '<div class="wcard' + (still ? ' still' : '') + (tall ? ' tall' : '') + '">' + card + '</div>' +
       (W.menu ? '<div class="wdim" data-act="w-menu"></div><div class="wmenu">' + LANGS.map(function (l) { return '<button type="button" class="' + (l === lang ? 'on' : '') + '" data-act="w-lang" data-lang="' + l + '">' + esc(I18N[l].lang_name) + (l === lang ? ic('check') : '') + '</button>'; }).join('') + '</div>' : '');
     var inp = $('w-code'); if (inp) inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); welcomeGoogle(); } });
