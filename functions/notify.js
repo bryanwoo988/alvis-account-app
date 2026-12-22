@@ -10,6 +10,11 @@ module.exports = ({ db, FieldValue, getMessaging, K, I18N }) => {
   const company = b => String((b.settings && b.settings.company) || b.name || 'Accounting App').slice(0, 60);
   const on = (b, kind) => !(b.settings && b.settings.notify && b.settings.notify[kind] === false);
   const clip = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+  /* One person may keep several companies' books: the first under their own id, further ones under "<their id>~<short id>".
+     Every notification carries its company's name as the title, and opens that company's books (?book=). */
+  const ownerOf = bookId => String(bookId || '').split('~')[0];
+  const open = (bookId, hash) => './?book=' + encodeURIComponent(bookId) + '#' + hash;
+  const hidden = (bookId, b) => !!(b.settings && b.settings.hidden === true) && bookId !== ownerOf(bookId);   // a company its owner put away
 
   /* send one person a notification on every phone they switched on, in their own language; forget phones that are gone */
   async function sendTo(uid, make) {
@@ -48,7 +53,7 @@ module.exports = ({ db, FieldValue, getMessaging, K, I18N }) => {
     const ref = db.collection('books').doc(bookId), vp = await ref.collection('vp').doc(pid).get(), g = vp.exists ? vp.data().g : '';
     if (!g || typeof g !== 'string') return [];
     const acc = await ref.collection('access').get();
-    return acc.docs.filter(d => { const a = d.data() || {}; return d.id !== l.by && d.id !== bookId && Array.isArray(a.groups) && a.groups.includes(g) && (open || a.costs === true); }).map(d => d.id);
+    return acc.docs.filter(d => { const a = d.data() || {}; return d.id !== l.by && d.id !== ownerOf(bookId) && Array.isArray(a.groups) && a.groups.includes(g) && (open || a.costs === true); }).map(d => d.id);
   }
 
   /* An entry was edited or deleted after its ten minutes. Only the owner can write, so the owner knows already:
@@ -74,7 +79,7 @@ module.exports = ({ db, FieldValue, getMessaging, K, I18N }) => {
         /* an edit says who and what, not the figure: more edits inside the next ten minutes are folded into the same
            line (and tell nobody again), so the first figure may not be the last. The app's history shows from what to what. */
         const body = l.via === 'import' ? t(lang, 'pn_import', who) : t(lang, l.act === 'del' ? 'pn_del' : 'pn_edit', who, what(lang, l));
-        return { title: company(b), body, url: './#ledger', tag: 'changes' };
+        return { title: company(b), body, url: open(bookId, 'ledger'), tag: 'changes' };
       });
     }
     return sent;
@@ -88,20 +93,20 @@ module.exports = ({ db, FieldValue, getMessaging, K, I18N }) => {
     const was = before.viewers || [], added = (after.viewers || []).filter(u => !was.includes(u));
     if (!added.length || !on(after, 'viewer')) return 0;
     const info = after.memberInfo || {};
-    return sendTo(after.owner || bookId, lang => ({ title: company(after),
-      body: t(lang, 'fo_viewer', added.map(u => (info[u] && (info[u].name || info[u].email)) || t(lang, 'cl_someone')).join(', ')), url: './', tag: 'viewer' }));
+    return sendTo(ownerOf(bookId), lang => ({ title: company(after),
+      body: t(lang, 'fo_viewer', added.map(u => (info[u] && (info[u].name || info[u].email)) || t(lang, 'cl_someone')).join(', ')), url: open(bookId, 'overview'), tag: 'viewer' }));
   }
 
   /* someone entered a group's invitation code (their access document appears, or gains a group): tell the owner who, and which group */
   async function onAccess(bookId, who, before, after) {
-    if (!after || who === bookId) return 0;
+    if (!after || who === ownerOf(bookId)) return 0;
     const was = (before && Array.isArray(before.groups) && before.groups) || [], added = (Array.isArray(after.groups) ? after.groups : []).filter(g => !was.includes(g));
     if (!added.length) return 0;
     const bs = await db.collection('books').doc(bookId).get(); if (!bs.exists) return 0;
     const b = bs.data(); if (!on(b, 'viewer')) return 0;
     const names = {}; ((b.settings && b.settings.groups) || []).forEach(g => { if (g && g.id) names[g.id] = String(g.name || ''); });
     const groups = added.map(g => names[g]).filter(Boolean).join(', ');
-    return sendTo(b.owner || bookId, lang => ({ title: company(b), url: './#projects', tag: 'viewer',
+    return sendTo(ownerOf(bookId), lang => ({ title: company(b), url: open(bookId, 'projects'), tag: 'viewer',
       body: groups ? t(lang, 'pn_joined', clip(after.name || after.email || t(lang, 'cl_someone'), 60), clip(groups, 80)) : t(lang, 'fo_viewer', clip(after.name || after.email || t(lang, 'cl_someone'), 60)) }));
   }
 
@@ -110,7 +115,7 @@ module.exports = ({ db, FieldValue, getMessaging, K, I18N }) => {
     const C = K.compute(S, today), out = [];
     C.follow.forEach(o => {
       if (!(o.days >= 0) || !on(b, o.kind)) return;
-      out.push({ key: o.kind + ':' + (o.docId || o.projectId) + (o.part ? ':' + o.part : ''),
+      out.push({ key: o.kind + ':' + (o.docId || o.projectId) + (o.part ? ':' + o.part : ''), pid: o.projectId || '',
         title: lang => o.kind === 'trigger' ? t(lang, 'fo_trigger', o.who) : o.kind === 'claim' ? t(lang, 'fo_claim', o.who || t(lang, 'client'), o.ref || 'Claim')
           : o.kind === 'bill' ? t(lang, 'fo_bill', o.who || '', o.ref || '').trim() : t(lang, o.part === 'cpc' ? 'fo_ret_half' : 'fo_ret') + (o.projectName ? ' · ' + o.projectName : '') });
     });
@@ -119,9 +124,10 @@ module.exports = ({ db, FieldValue, getMessaging, K, I18N }) => {
     if (on(b, 'tender')) (S.quotes || []).forEach(q => { if (q.status === 'open' && q.date && q.date <= today) out.push({ key: 'tender:' + q.id + ':' + q.date, title: lang => t(lang, 'fo_tender', String(q.name || '')) }); });
     return out;
   }
-  async function dailyBook(bookId, b, today) {
-    const owner = b.owner || bookId;
-    if (!(await hasPhone(owner))) return 0;   // nobody to tell: do not read the books at all
+  /* one company's books: what became due since the last morning (and remember what has been told) */
+  async function dueBook(bookId, b, today) {
+    const owner = ownerOf(bookId);
+    if (hidden(bookId, b) || !(await hasPhone(owner))) return null;   // put away, or nobody to tell: do not read the books at all
     const ref = db.collection('books').doc(bookId), S = { settings: b.settings || {} };
     for (const c of ['projects', 'parties', 'docs', 'pays', 'rems']) S[c] = (await ref.collection(c).get()).docs.map(d => d.data()).filter(o => o && !o.gone);
     S.quotes = S.rems.filter(o => o.q); S.rems = S.rems.filter(o => !o.q);   // tenders are kept with the reminders, marked q
@@ -129,15 +135,32 @@ module.exports = ({ db, FieldValue, getMessaging, K, I18N }) => {
     const sref = db.collection('pushState').doc(bookId), ss = await sref.get(), seen = (ss.exists && ss.data().seen) || [];
     const fresh = items.filter(i => !seen.includes(i.key));
     if (keys.join('|') !== seen.slice().sort().join('|')) await sref.set({ seen: keys, at: Date.now() }, { merge: true });
-    if (!fresh.length) return 0;
-    return sendTo(owner, lang => ({ title: company(b), url: './#overview', tag: 'due',
-      body: fresh.length === 1 ? fresh[0].title(lang) : t(lang, 'pn_due_n', fresh.length) + (lang === 'zh' ? '' : ' ') + fresh.slice(0, 3).map(i => i.title(lang)).join('; ') + (fresh.length > 3 ? ' …' : '') }));
+    return fresh.length ? { owner, bookId, b, fresh } : null;
   }
-  /* every morning: each owner hears once about what became due since the last morning */
+  /* Every morning each owner hears once about what became due since the last morning, in one notification:
+     from one company, it is titled with that company and opens it (straight at the project when it is one thing);
+     from several companies, it says how many things in how many companies, and opens the list of companies. */
   async function daily(today) {
     today = today || K.todayISO();
-    const books = await db.collection('books').get(); let sent = 0;
-    for (const d of books.docs) { try { sent += await dailyBook(d.id, d.data(), today); } catch (e) { console.error('morning', d.id.slice(0, 6), e && e.message); } }
+    const books = await db.collection('books').get(), per = {}; let sent = 0;
+    for (const d of books.docs) {
+      try { const r = await dueBook(d.id, d.data(), today); if (r) (per[r.owner] = per[r.owner] || []).push(r); }
+      catch (e) { console.error('morning', d.id.slice(0, 6), e && e.message); }
+    }
+    for (const owner of Object.keys(per)) {
+      const list = per[owner];
+      try {
+        if (list.length === 1) {
+          const r = list[0], f = r.fresh;
+          sent += await sendTo(owner, lang => ({ title: company(r.b), url: open(r.bookId, f.length === 1 && f[0].pid ? 'p-' + f[0].pid : 'overview'), tag: 'due',
+            body: f.length === 1 ? f[0].title(lang) : t(lang, 'pn_due_n', f.length) + (lang === 'zh' ? '' : ' ') + f.slice(0, 3).map(i => i.title(lang)).join('; ') + (f.length > 3 ? ' …' : '') }));
+        } else {
+          const n = list.reduce((a, r) => a + r.fresh.length, 0);
+          sent += await sendTo(owner, lang => ({ title: t(lang, 'app_name'), url: './?books=1#overview', tag: 'due',
+            body: t(lang, 'pn_books', list.length, n) + (lang === 'zh' ? '：' : ': ') + list.map(r => clip(company(r.b), 40) + ' ' + r.fresh.length).join(lang === 'zh' ? '，' : ', ') }));
+        }
+      } catch (e) { console.error('morning send', owner.slice(0, 6), e && e.message); }
+    }
     console.log('morning', JSON.stringify({ books: books.size, sent }));
     return sent;
   }

@@ -1,6 +1,8 @@
 rules_version = '2';
 // Accounting App: who may read and write what.
-//  - Each company's books live under books/{bookId}, and bookId is the owner's own user id.
+//  - Each company's books live under books/{bookId}. One person may keep several. The first has their own user id
+//    as its bookId; each further one is that id, a '~' and a short id of its own. So whose books they are is read
+//    from the bookId itself, and nobody can make books under someone else's id.
 //  - Only the owner writes the books.
 //  - Projects are put into groups. Each group has its own invitation code. Someone who signs in and enters a
 //    group's code gets an access document of their own, listing that group. They may then read, and never change:
@@ -31,14 +33,18 @@ service cloud.firestore {
     match /codes/{code} {
       allow get: if signedIn();
       allow create: if signedIn() && request.resource.data.keys().hasOnly(['bookId', 'created', 'g'])
-        && request.resource.data.bookId == uid()
+        && request.resource.data.bookId is string
+        && request.resource.data.bookId.split('~')[0] == uid()
         && request.resource.data.g is string && request.resource.data.g.size() > 0
-        && getAfter(/databases/$(db)/documents/books/$(uid())).data.groupCodes[code] == request.resource.data.g;
-      allow delete: if signedIn() && resource.data.bookId == uid();
+        && getAfter(/databases/$(db)/documents/books/$(request.resource.data.bookId)).data.groupCodes[code] == request.resource.data.g;
+      allow delete: if signedIn() && resource.data.bookId.split('~')[0] == uid();
     }
 
     match /books/{bookId} {
-      function owner() { return signedIn() && uid() == bookId; }
+      function ownerId() { return bookId.split('~')[0]; }
+      function owner() { return signedIn() && uid() == ownerId(); }
+      // the first books: the owner's id alone. Further books: that id, '~', and 4 to 12 small letters or digits.
+      function goodId() { return bookId == uid() || (bookId.split('~').size() == 2 && bookId.split('~')[1].matches('^[a-z0-9]{4,12}$')); }
       function book() { return get(/databases/$(db)/documents/books/$(bookId)).data; }
       function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
       // the access document of whoever is asking, and what it lets them see
@@ -51,8 +57,9 @@ service cloud.firestore {
 
       // The books document: the owner only. ("members" is from before groups: it now only ever holds the owner,
       // and the owner's app empties what an older version left in it.)
-      allow read: if owner() || (signedIn() && uid() in resource.data.members);
-      allow create: if owner()
+      // (the owner may also ask for all their books at once: "the books whose owner is me")
+      allow read: if owner() || (signedIn() && (uid() in resource.data.members || resource.data.owner == uid()));
+      allow create: if owner() && goodId()
         && request.resource.data.owner == uid()
         && request.resource.data.members == [uid()]
         && request.resource.data.viewers == [];
@@ -75,7 +82,7 @@ service cloud.firestore {
       // After that only the owner changes what it allows; the person may add another group with its code, or leave.
       match /access/{who} {
         allow read: if owner() || (signedIn() && uid() == who);
-        allow create: if signedIn() && uid() == who && who != bookId
+        allow create: if signedIn() && uid() == who && who != ownerId()
           && request.resource.data.keys().hasOnly(['name', 'email', 'joined', 'code', 'groups', 'costs'])
           && request.resource.data.name is string && request.resource.data.name.size() <= 100
           && request.resource.data.email is string && request.resource.data.email.size() <= 200

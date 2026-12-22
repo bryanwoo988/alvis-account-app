@@ -4,6 +4,7 @@
 
    What is where (see firestore.rules for who may do what):
      books/{ownerUid}                      the company's books: name, owner, invitation code, settings. Only the owner reads it.
+     books/{ownerUid}~{shortId}            one more company of the same owner, kept the same way (as many as they add)
      books/{ownerUid}/projects|parties|docs|pays/{id}   the entries
      books/{ownerUid}/log/{id}             the history: lines are only added
      books/{ownerUid}/rems/{id}            the owner's reminders, and tenders (those carry q: 1)
@@ -36,6 +37,10 @@
   function FV() { return firebase.firestore.FieldValue; }
   function me() { var u = CL.user || {}; return { name: u.displayName || (u.email || '').split('@')[0] || '', email: u.email || '' }; }
   function bookRef(id) { return CL.db.collection('books').doc(id); }
+  /* whose books: the first books of a person are under their own id, further ones under "<their id>~<short id>" */
+  function ownerOf(id) { return String(id || '').split('~')[0]; }
+  function isMine(id) { return !!CL.user && !!id && ownerOf(id) === CL.user.uid; }
+  function shortId() { var a = new Uint8Array(8); (window.crypto || window.msCrypto).getRandomValues(a); return Array.prototype.map.call(a, function (b) { return 'abcdefghijklmnopqrstuvwxyz0123456789'.charAt(b % 36); }).join(''); }
   function myDoc() { return CL.db.collection('users').doc(CL.user.uid); }
   function denied(e) { return /permission/.test((e && e.code) || ''); }
 
@@ -58,23 +63,28 @@
     return CL.loading;
   }
   /* The books this person owns, and the ones they were invited to.
-     Mine: the books document under my own id, and the list of people I invited (books/me/access).
+     Mine: the books document under my own id, and the list of people I invited (books/me/access). And any further
+     companies I added: asked for as "the books whose owner is me". Cloud rules from before several books refuse
+     that question; then there is just the first, and adding another is not offered (CL.multi stays false).
      Theirs: my profile lists the books I joined; for each I read my own access document and the company's name. */
   function watchBooks() {
     CL.unsubs.forEach(function (u) { u(); }); CL.unsubs = [];
-    CL.books = []; CL.booksKnown = false;
+    CL.books = []; CL.booksKnown = false; CL.multi = null; CL.cur = '';
     if (!CL.user) return;
-    var uid = CL.user.uid, own = null, ownKnown = false, people = [], v2 = null, joined = [], joinedKnown = false, theirs = {}, tidied = false;
+    var uid = CL.user.uid, own = null, ownKnown = false, people = [], v2 = null, joined = [], joinedKnown = false, theirs = {}, tidied = false, extras = {}, extrasOn = false;
+    function entry(id, b, ppl, isV2) { var st = b.settings || {}; return { id: id, mine: true, first: id === uid, name: String(st.company || b.name || ''), codes: Object.assign({}, b.groupCodes || {}), viewers: ppl.slice(), v2: isV2, hidden: st.hidden === true && id !== uid, created: +b.created || 0, settings: st }; }
+    function peopleOf(snap) { var l = []; snap.forEach(function (d) { var a = d.data(); l.push({ uid: d.id, name: String(a.name || ''), email: String(a.email || ''), joined: +a.joined || 0, groups: Array.isArray(a.groups) ? a.groups.slice() : [], costs: a.costs === true }); }); l.sort(function (a, b) { return a.joined - b.joined; }); return l; }
     function build() {
-      if (!ownKnown || !joinedKnown) return;
+      if (!ownKnown || !joinedKnown || (own && CL.multi === null)) return;
       if (joined.some(function (id) { return !theirs[id] || !theirs[id].known; })) return;
       var list = [];
-      if (own) { var st = own.settings || {}; list.push({ id: uid, mine: true, name: String(st.company || own.name || ''), codes: Object.assign({}, own.groupCodes || {}), viewers: people.slice(), v2: v2 }); }
+      if (own) list.push(entry(uid, own, people, v2));
+      if (own) Object.keys(extras).forEach(function (id) { if (extras[id].data) list.push(entry(id, extras[id].data, extras[id].people, true)); });
       joined.forEach(function (id) { var t = theirs[id]; if (t && t.acc) list.push({ id: id, mine: false, name: String((t.pub && t.pub.company) || ''), lim: { groups: (t.acc.groups || []).slice(), costs: t.acc.costs === true } }); });
-      list.sort(function (a, b) { return (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (a.name < b.name ? -1 : 1); });
+      list.sort(function (a, b) { return (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (a.mine ? (b.first ? 1 : 0) - (a.first ? 1 : 0) || a.created - b.created || (a.id < b.id ? -1 : 1) : (a.name < b.name ? -1 : 1)); });
       CL.books = list; CL.booksKnown = true; CL.error = null; emit();
     }
-    function fail(e) { CL.error = e; ownKnown = joinedKnown = true; CL.booksKnown = true; emit(); }
+    function fail(e) { CL.error = e; ownKnown = joinedKnown = true; if (CL.multi === null) CL.multi = false; CL.booksKnown = true; emit(); }
     /* Before version 1.10 there was one invitation code for everything, and whoever used it was written into the
        books document and could read all of it. Nobody keeps that: the owner's app takes them out and ends that
        code. They come back in with a group's code. */
@@ -90,19 +100,37 @@
     var peopleOn = false;
     function watchPeople() {
       if (peopleOn) return; peopleOn = true;
-      CL.unsubs.push(bookRef(uid).collection('access').onSnapshot(function (snap) {
-        people = []; v2 = true;
-        snap.forEach(function (d) { var a = d.data(); people.push({ uid: d.id, name: String(a.name || ''), email: String(a.email || ''), joined: +a.joined || 0, groups: Array.isArray(a.groups) ? a.groups.slice() : [], costs: a.costs === true }); });
-        people.sort(function (a, b) { return a.joined - b.joined; }); build();
-      }, function () { v2 = false; people = []; build(); }));   // refused: the cloud rules are still the old ones
+      CL.unsubs.push(bookRef(uid).collection('access').onSnapshot(function (snap) { people = peopleOf(snap); v2 = true; build(); },
+        function () { v2 = false; people = []; build(); }));   // refused: the cloud rules are still the old ones
+    }
+    function watchExtras() {
+      if (extrasOn) return; extrasOn = true;
+      var wait = null;
+      CL.unsubs.push(CL.db.collection('books').where('owner', '==', uid).onSnapshot({ includeMetadataChanges: true }, function (snap) {
+        var seen = {};
+        snap.forEach(function (d) {
+          if (d.id === uid || ownerOf(d.id) !== uid) return;
+          seen[d.id] = 1; var e = extras[d.id] || (extras[d.id] = { data: null, people: [], off: null }); e.data = d.data();
+          if (!e.off) e.off = bookRef(d.id).collection('access').onSnapshot(function (s) { e.people = peopleOf(s); build(); }, function () { e.people = []; build(); });
+        });
+        Object.keys(extras).forEach(function (id) { if (!seen[id]) { if (extras[id].off) extras[id].off(); delete extras[id]; } });
+        /* The first answer can come from what this device already holds, before the cloud has spoken: that may be
+           only part of the list. The cloud's own answer settles it. With no connection, what the device holds is
+           taken after a moment, but only on a device where the cloud has answered this question before. */
+        if (!snap.metadata.fromCache) { clearTimeout(wait); CL.multi = true; ls('acct.multi', uid); build(); }
+        else if (CL.multi !== null) build();
+        else if (!wait) wait = setTimeout(function () { if (CL.multi === null) { CL.multi = ls('acct.multi') === uid; build(); } }, 2500);
+      }, function () { clearTimeout(wait); CL.multi = false; build(); }));   // refused: the cloud rules do not know several books yet
+      CL.unsubs.push(function () { clearTimeout(wait); });
+      CL.unsubs.push(function () { Object.keys(extras).forEach(function (id) { if (extras[id].off) extras[id].off(); }); extras = {}; });
     }
     CL.unsubs.push(bookRef(uid).onSnapshot(function (d) {
       own = d.exists ? d.data() : null; ownKnown = true;
-      if (own) { tidy(); watchPeople(); }
+      if (own) { tidy(); watchPeople(); watchExtras(); } else if (CL.multi === null) CL.multi = false;
       build();
     }, fail));
     CL.unsubs.push(myDoc().onSnapshot(function (d) {
-      var now = ((d.exists && d.data().joined) || []).filter(function (id) { return typeof id === 'string' && id && id !== uid; }).slice(0, 20);
+      var now = ((d.exists && d.data().joined) || []).filter(function (id) { return typeof id === 'string' && id && ownerOf(id) !== uid; }).slice(0, 20);
       Object.keys(theirs).forEach(function (id) { if (now.indexOf(id) < 0) { theirs[id].off.forEach(function (u) { u(); }); delete theirs[id]; } });
       now.forEach(function (id) {
         if (theirs[id]) return;
@@ -139,11 +167,24 @@
     var uid = CL.user.uid, info = {}; info[uid] = Object.assign({ role: 'owner', joined: Date.now() }, me());
     return bookRef(uid).set({ owner: uid, name: String(name || '').slice(0, 80), members: [uid], viewers: [], memberInfo: info, joinCode: secret(), groupCodes: {}, settings: {}, created: Date.now() }).then(function () { return uid; });
   }
-  function mineNow() { return CL.books.filter(function (x) { return x.mine; })[0] || null; }
+  /* One more company in the same account, beside the first. It starts with the first one's notification switches,
+     currency and look, so it behaves the same until changed; its entries, groups, codes and people are its own. */
+  function createBook(name) {
+    var uid = CL.user.uid, id = uid + '~' + shortId(), first = CL.books.filter(function (x) { return x.mine && x.first; })[0];
+    if (!first || CL.multi !== true) return Promise.reject({ code: 'not-open' });
+    if (CL.books.filter(function (x) { return x.mine; }).length >= 12) return Promise.reject({ code: 'too-many' });
+    var info = {}, st = { company: String(name || '').trim().slice(0, 80) }; info[uid] = Object.assign({ role: 'owner', joined: Date.now() }, me());
+    ['notify', 'currency', 'triggerAmount', 'theme', 'langPick'].forEach(function (k) { if (first.settings && first.settings[k] !== undefined) st[k] = JSON.parse(JSON.stringify(first.settings[k])); });
+    return bookRef(id).set({ owner: uid, name: st.company, members: [uid], viewers: [], memberInfo: info, joinCode: secret(), groupCodes: {}, settings: st, created: Date.now() })
+      .then(function () { return id; }, function (e) { throw denied(e) ? { code: 'not-open' } : e; });
+  }
+  /* the books that are open, when they are mine: groups, codes and invited people are always those books' own */
+  function mineNow() { return CL.books.filter(function (x) { return x.mine && x.id === CL.cur; })[0] || CL.books.filter(function (x) { return x.mine; })[0] || null; }
+  function curId() { var m = mineNow(); return m ? m.id : CL.user.uid; }
   function codesOf(gid) { var m = mineNow(), c = (m && m.codes) || {}; return Object.keys(c).filter(function (k) { return c[k] === gid; }); }
   /* A group's invitation code. Made the first time it is asked for. fresh: a new one, and the old one stops working at once. */
   function groupCode(gid, fresh) {
-    var uid = CL.user.uid, have = codesOf(gid);
+    var uid = curId(), have = codesOf(gid);
     if (have.length && !fresh) return Promise.resolve(have[0]);
     var code = genCode(), b = CL.db.batch(), up = {}; up['groupCodes.' + code] = gid;
     have.forEach(function (c) { up['groupCodes.' + c] = FV().delete(); if (okCode(c)) b.delete(CL.db.collection('codes').doc(c)); });
@@ -152,7 +193,7 @@
   }
   /* a group is deleted: its code ends, and the people in it lose it (those in no other group are taken out) */
   function dropGroup(gid) {
-    var uid = CL.user.uid, m = mineNow(), b = CL.db.batch(), up = {}, n = 0;
+    var uid = curId(), m = mineNow(), b = CL.db.batch(), up = {}, n = 0;
     codesOf(gid).forEach(function (c) { up['groupCodes.' + c] = FV().delete(); if (okCode(c)) b.delete(CL.db.collection('codes').doc(c)); n++; });
     if (n) b.update(bookRef(uid), up);
     ((m && m.viewers) || []).forEach(function (v) {
@@ -169,7 +210,7 @@
     var uid = CL.user.uid;
     return CL.db.collection('codes').doc(code).get().then(function (d) {
       if (!d.exists || !d.data().g) throw { code: 'bad-code' };
-      var id = d.data().bookId, g = d.data().g; if (id === uid) throw { code: 'own-code' };
+      var id = d.data().bookId, g = d.data().g; if (ownerOf(id) === uid) throw { code: 'own-code' };
       var mine = bookRef(id).collection('access').doc(uid);
       return mine.get().then(function (a) {
         var b = CL.db.batch(), old = a.exists && Array.isArray(a.data().groups) ? a.data().groups : [];
@@ -182,14 +223,14 @@
   }
   /* an invited person leaves, or the owner takes one out. gid: out of that one group only, when they are in others too */
   function drop(bookId, who, gid) {
-    var b = CL.db.batch(), d = bookRef(bookId).collection('access').doc(who), m = mineNow();
-    var v = bookId === CL.user.uid && m ? m.viewers.filter(function (x) { return x.uid === who; })[0] : null;
+    var b = CL.db.batch(), d = bookRef(bookId).collection('access').doc(who), m = CL.books.filter(function (x) { return x.mine && x.id === bookId; })[0];
+    var v = m ? m.viewers.filter(function (x) { return x.uid === who; })[0] : null;
     if (gid && v && v.groups.length > 1) b.update(d, { groups: FV().arrayRemove(gid) }); else b.delete(d);
     if (who === CL.user.uid) b.set(myDoc(), { joined: FV().arrayRemove(bookId) }, { merge: true });
     return b.commit();
   }
   /* the owner lets one invited person see costs too, or not */
-  function setCosts(who, on) { return bookRef(CL.user.uid).collection('access').doc(who).update({ costs: on === true }); }
+  function setCosts(who, on) { return bookRef(curId()).collection('access').doc(who).update({ costs: on === true }); }
 
   /* what an invited person may know of a project: no profit share, no notes */
   var VP = ['name', 'client', 'contract', 'startDate', 'cpcDate', 'retPct', 'retCapPct', 'halfAtCpc', 'dlpMonths', 'termDays', 'createdAt'];
@@ -200,7 +241,8 @@
   /* The app's storage, kept in one company's books. Entries and their history lines are saved together, so the
      rules can check that nothing changes without a line in the history. */
   function openStore(bookId, onFail) {
-    if (bookId !== CL.user.uid) return viewStore(bookId);
+    if (!isMine(bookId)) { CL.cur = ''; return viewStore(bookId); }
+    CL.cur = bookId;
     var ref = bookRef(bookId), unsubs = [], known = {}, timer = null;
     ALL.forEach(function (c) { known[c] = {}; });
     function clean(o) { var x = Object.assign({}, o); delete x.sat; delete x.lastLog; delete x.gone; delete x.usat; delete x.fat; return x; }
@@ -390,6 +432,20 @@
     return st;
   }
 
+  /* A look into another of my companies without opening it: what the Overview's "to follow up" needs, read once.
+     Kept for three minutes, so opening the list of companies again does not read it all again. */
+  var peeked = {};
+  function peek(bookId) {
+    if (!isMine(bookId)) return Promise.reject({ code: 'permission-denied' });
+    var p = peeked[bookId]; if (p && Date.now() - p.at < 180000) return p.data;
+    var ref = bookRef(bookId), S = {};
+    var data = Promise.all(['projects', 'parties', 'docs', 'pays', 'rems'].map(function (c) {
+      return ref.collection(c).get().then(function (snap) { S[c] = []; snap.forEach(function (d) { var o = d.data(); if (o && !o.gone) S[c].push(o); }); });
+    })).then(function () { S.quotes = S.rems.filter(function (o) { return o.q; }); S.rems = S.rems.filter(function (o) { return !o.q; }); var b = CL.books.filter(function (x) { return x.id === bookId; })[0]; S.settings = (b && b.settings) || {}; return S; });
+    peeked[bookId] = { at: Date.now(), data: data }; data.catch(function () { delete peeked[bookId]; });
+    return data;
+  }
+
   /* ---------- notifications on this phone (Firebase Cloud Messaging) ----------
      The server (functions/) writes and sends them. This part only asks the phone for permission and keeps the phone's
      address (its token) on the person's own profile, with the language to write in. Off until config.js has FCM_VAPID_KEY. */
@@ -443,6 +499,8 @@
     error: function () { return CL.error; },
     user: function () { return CL.user ? Object.assign({ uid: CL.user.uid, photo: CL.user.photoURL || '' }, me()) : null; },
     books: function () { return CL.books.slice(); },
+    multi: function () { return CL.multi === true; },
+    createBook: createBook, peek: peek,
     push: push,
     signIn: signIn, signOut: signOut, createOwn: createOwn, groupCode: groupCode, dropGroup: dropGroup, join: join, drop: drop, setCosts: setCosts, openStore: openStore, okCode: okCode,
     /* local testing against the emulator only: sign in as a made-up Google person */

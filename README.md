@@ -61,7 +61,14 @@ Cloud Functions need the project to be on the Blaze plan.
   of the first join its history line and tell nobody again.
 - `groupJoined`: someone joined a group with its invitation code: the owner is told who, and which group.
 - `viewerJoined`: from the time of the single invitation code. Kept deployed, no longer fires.
-- `morning`: every day at 9:00 (Malaysia time) the owner is told what became due since the last morning.
+- `morning`: every day at 9:00 (Malaysia time) the owner is told what became due since the last morning, in one
+  notification: from one company it carries that company's name and opens it; from several it says how many things in
+  how many companies and opens the list of companies.
+
+One account can keep several companies. The first company's books are at `books/{ownerUid}`, each further one at
+`books/{ownerUid}~{shortId}`; whose books they are is read from that id, in the rules and in the functions alike.
+Every notification has its company's name as the title and `?book={bookId}` in its address, so a tap opens that company.
+Each company has its own notification switches (`settings.notify`); a company the owner put away (`settings.hidden`) tells nothing.
 
 Set-up: put the project's Web Push public key in `config.js` as `window.FCM_VAPID_KEY`, then deploy from the repo:
 

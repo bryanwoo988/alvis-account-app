@@ -763,3 +763,11 @@ main > .gsec + .pgrid, main > .gsec + .gsec-none { margin-top: 10px; }
 #pf-cap:empty { display: none; }
 .sheet-body > .ret-later { margin-top: 10px; }
 .sheet-body > .ret-later[hidden] { display: none; }
+
+/* several companies: the name on the Overview opens the list; a company's row says how many things wait */
+.bk-sw { font: inherit; color: inherit; letter-spacing: inherit; background: none; border: 0; padding: 0; margin: 0; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.bk-sw span { min-width: 0; overflow-wrap: anywhere; }
+.bk-sw svg { width: 18px; height: 18px; flex: none; transform: rotate(90deg); opacity: .55; }
+.bk-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px; }
+.set-t .d.due { color: var(--out); font-weight: 600; }
+.set-a.open svg { transform: rotate(90deg); }

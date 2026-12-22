@@ -524,7 +524,7 @@
   }
   function viewOverview() {
     var t = C.total;
-    var x = '<div class="head top"><span class="brand-mark logo only-mobile" aria-hidden="true">' + BRAND + '</span><div class="head-t"><h1>' + esc(appName()) + '</h1><div class="sub">' + h('today', fdate(C.today)) + '</div></div>' + gearBtn() + '</div>';
+    var x = '<div class="head top"><span class="brand-mark logo only-mobile" aria-hidden="true">' + BRAND + '</span><div class="head-t"><h1>' + (manyBooks() ? '<button type="button" class="bk-sw" data-act="account" aria-label="' + h('bk_switch') + '"><span>' + esc(appName()) + '</span>' + ic('chev') + '</button>' : esc(appName())) + '</h1><div class="sub">' + h('today', fdate(C.today)) + '</div></div>' + gearBtn() + '</div>';
     if (!hasData()) return x + viewWelcome();
     if (RO) return x + overviewRO();
     var openClaims = S.docs.filter(function (d) { return d.type === 'claim' && C.docView[d.id].status !== 'paid'; }).length;
@@ -662,7 +662,7 @@
 
   /* ---------- sign-in and books in the cloud (only when config.js holds a Firebase config) ---------- */
   var CLD = window.AcctCloud && window.AcctCloud.on && !inClaude ? window.AcctCloud : null;
-  var cloudBusy = '', pendingJoin = '';
+  var cloudBusy = '', pendingJoin = '', booksAsked = false;
   function roNote() { return '<div class="recnote">' + ic('lock') + '<span>' + h('ro_note') + '</span></div>'; }
   function curBook() { return store && store.cloud ? CLD.books().filter(function (b) { return b.id === store.bookId; })[0] || null : null; }
   function cloudFail(e) { var c = (e && e.code) || ''; toast(T(/permission/.test(c) ? 'cl_refused' : (/network|unavailable/.test(c) ? 'cl_offline' : 'err_save')), true, 6000); }
@@ -683,10 +683,16 @@
     }
     navAvatar(); welcomeSync();
     if (sheetState && sheetState.type === 'account') { var keptA = keepFields(); accountSheet(); putFields(keptA); } else if (sheetState && sheetState.type === 'group') groupRefresh(); else settingsRefresh();
+    /* a notification about several companies was tapped: show the list of companies, once it is known */
+    if (booksAsked && u && !PV && CLD.booksKnown() && CLD.books().length > 1) { booksAsked = false; if (!sheetState) accountSheet(); }
     queueRender();
   }
   function cloudStart() {
     if (!CLD) return;
+    /* a notification opens the company it is about (?book=), or the list of companies when it is about several (?books=1) */
+    try { var mb = /[?&]book=([A-Za-z0-9~]{1,160})(?:&|$)/.exec(location.search), ml = /[?&]books=1(?:&|$)/.test(location.search);
+      if (mb) localStorage.setItem('acct.book', mb[1]); if (ml) { booksAsked = true; setTimeout(function () { booksAsked = false; }, 20000); }
+      if (mb || ml) history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* private mode */ }
     try { var m = /[?&]join=([A-Za-z0-9]{6,12})/.exec(location.search); if (m) { localStorage.setItem('acct.join', m[1].toUpperCase()); localStorage.setItem('acct.joinAt', String(Date.now())); history.replaceState(null, '', location.pathname + location.hash); }
       if (Date.now() - (Number(localStorage.getItem('acct.joinAt')) || 0) < 3600e3) pendingJoin = localStorage.getItem('acct.join') || ''; } catch (e) { /* private mode */ }
     CLD.listen(cloudChanged);
@@ -894,6 +900,48 @@
     ni.setAttribute('data-av', key);
     ni.innerHTML = u ? avatar(u, 'nav-av') : NAV_GEAR;
   }
+  /* ---------- several companies in one account ----------
+     Each company's books are separate (their own projects, groups, codes, people, history, reminders, settings).
+     The Account sheet lists them; with more than one, each of mine shows how many things wait to be followed up. */
+  var BK = { tucked: false, due: {} };
+  function manyBooks() { return !!CLD && !!CLD.user() && !PV && CLD.books().filter(function (b) { return !b.hidden; }).length > 1; }
+  /* the same count as "To follow up" on that company's Overview, without the two lines that are only news (edits, people who joined) */
+  function dueIn(S2) {
+    var C2 = K.compute(S2), nt = (S2.settings && S2.settings.notify) || {}, on = function (k) { return nt[k] !== false; };
+    var n = C2.follow.filter(function (o) { return on(o.kind); }).length;
+    if (on('rem')) (S2.rems || []).forEach(function (r) { if (K.parseISO(r.date) && K.daysBetween(r.date, C2.today) >= -7) n++; });
+    if (on('tender')) (S2.quotes || []).forEach(function (q) { if (tenderOpen(q) && K.parseISO(q.date) && K.daysBetween(q.date, C2.today) >= -3) n++; });
+    return n;
+  }
+  function bookDue(b) {
+    if (store && store.cloud && store.bookId === b.id && !PV) return boot.mode === 'ok' ? followList().length : 0;   /* the company that is open: the number on its Overview */
+    var c = BK.due[b.id];
+    if (!c || Date.now() - c.at > 180000) {
+      BK.due[b.id] = c = { at: Date.now(), n: c ? c.n : 0 };
+      CLD.peek(b.id).then(function (S2) { BK.due[b.id] = { at: Date.now(), n: dueIn(S2) }; if (sheetState && sheetState.type === 'account') { var kept = keepFields(); accountSheet(); putFields(kept); } }, function () { /* offline: no count */ });
+    }
+    return c.n;
+  }
+  function bookNewSheet() {
+    openSheet({ type: 'booknew', title: T('bk_add'), focus: 'f-bname',
+      body: fText('f-bname', T('bk_name'), '', { ph: T('bk_name_ph') }) + '<p class="set-n">' + h('bk_new_note') + '</p>',
+      onSubmit: function () {
+        var name = val('f-bname'); if (!name) return err('f-bname', T('bk_e_name')); err('f-bname', '');
+        if (cloudBusy) return; cloudBusy = 'book';
+        CLD.createBook(name).then(function (id) {
+          cloudBusy = ''; try { localStorage.setItem('acct.book', id); } catch (e) { /* private mode */ }
+          closeSheet(); toast(T('bk_added', name)); cloudChanged(); go('overview');
+        }, function (e) {
+          cloudBusy = ''; var c = (e && e.code) || '';
+          err('f-bname', T(c === 'not-open' ? 'bk_later' : c === 'too-many' ? 'bk_many' : /unavailable|network/.test(c) ? 'cl_offline' : 'err_save'));
+        });
+      } });
+  }
+  function bookTuck() {
+    var b = curBook(); if (!b || !b.mine || b.first || RO) return;
+    var on = !b.hidden; S.settings = Object.assign({}, S.settings); if (on) S.settings.hidden = true; else delete S.settings.hidden;
+    saveSetting({}); closeSheet(); toast(T(on ? 'bk_hidden_toast' : 'bk_shown_toast'), false, 5000); queueRender();
+  }
   function accountRow() {   /* the row at the top of Settings */
     var u = CLD.user(), b = curBook();
     if (!CLD.known()) return '<div class="set-r tap"><span class="dot ink">' + ic('users') + '</span><span class="set-t"><b>' + h('cl_account') + '</b><span class="d">' + h('cl_loading') + '</span></span></div>';
@@ -912,10 +960,15 @@
     var hadNew = own && viewersNew().length;
     if (own) { try { localStorage.setItem('acct.viewerseen', String(Date.now())); } catch (e) { /* private mode */ } }
     x += '<div class="acct-me">' + avatar(u) + '<span><b>' + esc(u.name || '') + '</b><span class="d">' + esc(u.email || '') + '</span></span></div>';
-    if (books.length) x += '<section class="set-g"><h3 class="set-h">' + h('cl_books') + '</h3><div class="set-c">' + books.map(function (b) {
-      var on = cur && cur.id === b.id;
-      return '<button type="button" class="set-r tap" data-act="cl-open" data-id="' + esc(b.id) + '" aria-pressed="' + on + '"><span class="dot ' + (b.mine ? 'acc' : 'ink') + '">' + ic(b.mine ? 'proj' : 'lock') + '</span><span class="set-t"><b>' + esc(b.name || T('cl_books_unnamed')) + '</b><span class="d">' + h(b.mine ? 'cl_chip_owner' : 'cl_chip_viewer') + '</span></span>' + (on ? '<span class="vchip ok">' + ic('check') + h('cl_open_now') + '</span>' : '<span class="set-a">' + ic('chev') + '</span>') + '</button>';
-    }).join('') + '</div></section>';
+    var nMine = books.filter(function (b) { return b.mine; }).length, isCur = function (b) { return !!cur && cur.id === b.id; };
+    var shown = books.filter(function (b) { return !b.hidden || isCur(b); }), tucked = books.filter(function (b) { return b.hidden && !isCur(b); });
+    var bookRow = function (b) {
+      var on = isCur(b), due = b.mine && nMine > 1 ? bookDue(b) : 0;
+      return '<button type="button" class="set-r tap" data-act="cl-open" data-id="' + esc(b.id) + '" aria-pressed="' + on + '"><span class="dot ' + (b.mine ? 'acc' : 'ink') + '">' + ic(b.mine ? 'proj' : 'lock') + '</span><span class="set-t"><b>' + esc(b.name || T('cl_books_unnamed')) + '</b><span class="d' + (due ? ' due' : '') + '">' + (due ? h('bk_due', due) : h(b.mine ? 'cl_chip_owner' : 'cl_chip_viewer')) + '</span></span>' + (on ? '<span class="vchip ok">' + ic('check') + h('cl_open_now') + '</span>' : '<span class="set-a">' + ic('chev') + '</span>') + '</button>';
+    };
+    if (books.length) x += '<section class="set-g"><h3 class="set-h">' + h('cl_books') + '</h3><div class="set-c">' + shown.map(bookRow).join('') +
+      (tucked.length ? '<button type="button" class="set-r tap" data-act="bk-tucked" aria-expanded="' + BK.tucked + '"><span class="dot ink">' + ic('dots') + '</span><span class="set-t"><b>' + h('bk_tucked', tucked.length) + '</b></span><span class="set-a' + (BK.tucked ? ' open' : '') + '">' + ic('chev') + '</span></button>' + (BK.tucked ? tucked.map(bookRow).join('') : '') : '') +
+      (own && CLD.multi() ? '<button type="button" class="set-r tap" data-act="bk-add"><span class="dot ink">' + ic('plus') + '</span><span class="set-t"><b>' + h('bk_add') + '</b></span></button>' : '') + '</div></section>';
     if (!own) x += '<section class="set-g"><h3 class="set-h">' + h('cl_own_h') + '</h3><div class="menu"><button type="button" class="btn primary block" data-act="cl-own" style="justify-content:center"' + (cloudBusy ? ' disabled' : '') + '>' + h(cloudBusy === 'own' ? 'cl_working' : 'cl_own_btn') + '</button></div><p class="set-n">' + (n ? h('cl_own_note_n', n) : h('cl_own_note')) + '</p></section>';
     if (own && cur && cur.mine) {   // groups belong to the books that are open, and only the owner's own books have them
       x += '<section class="set-g"><h3 class="set-h">' + h('g_groups_h') + '</h3><div class="set-c">' + groups().map(function (g) {
@@ -926,6 +979,7 @@
     x += '<section class="set-g"><h3 class="set-h">' + h('cl_join_h') + '</h3>' + fText('f-code', T('cl_join_label'), pendingJoin || '', { ph: 'ABC234', cls: 'codein' }) +
       '<div class="menu"><button type="button" class="btn block" data-act="cl-join" style="justify-content:center"' + (cloudBusy ? ' disabled' : '') + '>' + h(cloudBusy === 'join' ? 'cl_working' : 'cl_join_btn') + '</button></div></section>';
     x += '<div class="menu">' + (cur && !cur.mine ? '<button type="button" class="btn block" data-act="cl-leave" style="justify-content:center">' + h('cl_leave') + '</button>' : '') +
+      (cur && cur.mine && !cur.first && !PV ? '<button type="button" class="btn block" data-act="bk-hide" style="justify-content:center">' + h(cur.hidden ? 'bk_show' : 'bk_hide') + '</button>' : '') +
       '<button type="button" class="btn block" data-act="cl-sign-out" style="justify-content:center">' + h('cl_sign_out') + '</button></div>';
     openSheet({ type: 'account', title: T('cl_account'), body: x });
     if (hadNew) render();   // the "can now view" line on the overview has been seen
@@ -939,7 +993,7 @@
   function groupName(id) { var g = id ? groups().filter(function (x) { return x.id === id; })[0] : null; return g ? g.name : ''; }
   function projGroup(p) { return p && p.groupId && groupName(p.groupId) ? p.groupId : ''; }   // a project whose group was deleted counts as in no group
   function setGroups(list) { S.settings = Object.assign({}, S.settings, { groups: list }); saveSetting({ groups: list }); }
-  function ownBook() { return CLD && store && store.cloud && !RO ? CLD.books().filter(function (b) { return b.mine; })[0] || null : null; }
+  function ownBook() { var b = CLD && store && store.cloud && !RO ? curBook() : null; return b && b.mine ? b : null; }   /* the company that is open, when it is mine */
   function groupPeople(gid) { var b = ownBook(); return b ? b.viewers.filter(function (v) { return v.groups.indexOf(gid) >= 0; }) : []; }
   function groupCodeOf(gid) { var b = ownBook(), c = (b && b.codes) || {}; return Object.keys(c).filter(function (k) { return c[k] === gid; })[0] || ''; }
   /* what an invited person was given. null for the owner */
@@ -1061,7 +1115,7 @@
   /* people who joined with the invitation code since the owner last opened the Account sheet */
   function viewersNew() {
     if (!CLD || RO || !store || !store.cloud) return [];
-    var own = CLD.books().filter(function (b) { return b.mine; })[0]; if (!own) return [];
+    var own = ownBook(); if (!own) return [];
     var seen = 0; try { seen = +localStorage.getItem('acct.viewerseen') || 0; } catch (e) { /* private mode */ }
     return own.viewers.filter(function (i) { return (+i.joined || 0) > seen; }).map(function (i) { return i.name || i.email || T('cl_someone'); });
   }
@@ -2357,6 +2411,7 @@
     'push-toggle': pushToggle,
     'cl-sign-out': function () { confirmSheet(T('cl_sign_out'), T('cl_sign_out_text'), T('cl_sign_out'), function () { return CLD.signOut(); }, T('cl_signed_out')); },
     'cl-own': startOwnBooks,
+    'bk-add': bookNewSheet, 'bk-hide': bookTuck, 'bk-tucked': function () { BK.tucked = !BK.tucked; var kept = keepFields(); accountSheet(); putFields(kept); },
     'cl-open': function (el) { try { localStorage.setItem('acct.book', el.dataset.id); } catch (e) { /* private mode */ } closeSheet(); cloudChanged(); go('overview'); },
     'cl-join': function () { var c = val('f-code').toUpperCase(); if (!CLD.okCode(c)) return err('f-code', T('cl_bad_code')); err('f-code', ''); joinBooks(c); },
     'cl-copy': function (el) { var c = groupCodeOf(el.dataset.id); if (c) copyText(c); },
@@ -2542,5 +2597,5 @@
   var hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) { try { hot.snapshot(snapshot); } catch (e) { /* ignore */ } }
   if (hot && hot.ready) hot.ready(function (d) { start(d || {}); }); else start((hot && hot.data) || {});
-  window.__acct = { state: function () { return S; }, computed: function () { return C; }, lang: function () { return lang; }, cloud: function () { return !!(store && store.cloud); } };
+  window.__acct = { state: function () { return S; }, computed: function () { return C; }, lang: function () { return lang; }, cloud: function () { return !!(store && store.cloud); }, book: function () { return (store && store.cloud && store.bookId) || ''; } };
 })();
