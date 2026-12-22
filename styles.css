@@ -678,3 +678,8 @@ html.dark .wbtn.g { background: #131314; border-color: #8e918f; color: #e3e3e3; 
 .a2-then { margin: 12px 2px 0; font-size: 13.5px; color: var(--ink-2); }
 .a2-ok { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; padding: 10px 14px; border-radius: 14px; background: var(--in-soft); color: var(--in); font-size: 13.5px; font-weight: 700; }
 .a2-ok svg { width: 18px; height: 18px; flex: none; }
+/* claim form: how much of the contract is claimed with this one, under the amount and the % */
+.cf-sum { font-size: 12.5px; line-height: 1.45; font-weight: 600; color: var(--ink-2); background: var(--surface-2); border-radius: 12px; padding: 9px 12px; }
+.sheet-body > .cf-sum { margin-top: 8px; }
+.cf-sum.over { color: var(--ret); background: var(--ret-soft); }
+.field input:disabled { opacity: .5; }

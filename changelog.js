@@ -1,7 +1,12 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.9.7';
-window.APP_DATE = '2026-12-22T00:21Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.9.8';
+window.APP_DATE = '2026-12-22T01:30Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.9.8', date: '2026-12-22', items: {
+    zh: ['开 Claim 可以填金额，也可以填占合约的 %：填 30（或 0.3）就算出金额，填金额就算出 %。', '下面会显示连这次一共 Claim 了合约的几 %、还剩多少；超过合约会提醒。'],
+    en: ['A claim can be entered as an amount or as a % of the contract: type 30 (or 0.3) and the amount is worked out, or type the amount and the % is.', 'Under it you see how much of the contract is claimed with this one and what is left, with a warning when it goes over the contract.'],
+    ms: ['Claim boleh diisi sebagai jumlah atau sebagai % kontrak: taip 30 (atau 0.3) dan jumlah dikira, atau taip jumlah dan % dikira.', 'Di bawahnya dipaparkan berapa % kontrak telah dituntut termasuk yang ini dan bakinya, dengan amaran jika melebihi kontrak.']
+  } },
   { v: '1.9.7', date: '2026-12-22', items: {
     zh: ['登入页更干净：拿掉 logo 后面的圆圈线条。'],
     en: ['A cleaner sign-in page: the ring lines behind the logo are gone.'],

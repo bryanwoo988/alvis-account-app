@@ -1318,16 +1318,37 @@
     var pid = d ? d.projectId : defaultProject(ctx);
     function heldOther(projectId) { return S.docs.reduce(function (a, o) { return a + (o.type === 'claim' && o.projectId === projectId && (!d || o.id !== d.id) ? K.num(o.retention) : 0); }, 0); }
     function nextRef(projectId) { return 'Claim ' + (S.docs.filter(function (o) { return o.type === 'claim' && o.projectId === projectId; }).length + 1); }
+    function claimedOther(projectId) { return S.docs.reduce(function (a, o) { return a + (o.type === 'claim' && o.projectId === projectId && (!d || o.id !== d.id) ? K.num(o.amount) : 0); }, 0); }
+    function pctText(x) { return String(Math.round(x * 100) / 100); }
+    var typed = 'amt';   // which of the two boxes was typed in last
+    /* what is typed in the % box: 30 is 30%, and a figure below 1 is a fraction, so 0.3 is 30% too */
+    function readPct() { var t = val('f-pct').replace(/%/g, '').trim(); if (t === '' || t === '.' || !/^\d*\.?\d*$/.test(t)) return NaN; var x = parseFloat(t); return x > 0 && x < 1 ? x * 100 : x; }
     openSheet({
       type: 'claim', ctx: ctx, title: T(n ? 'cf_new' : 'cf_edit'), focus: n ? 'f-amount' : '',
       body: fSelect('f-project', 'Project', projOptions(false, true), pid) +
         '<div class="two">' + fText('f-ref', T('ref_no'), d ? d.ref : (pid ? nextRef(pid) : '')) + fDate('f-date', T('date'), d ? d.date : K.todayISO()) + '</div>' +
-        fMoney('f-amount', T('cf_amount'), d ? d.amount : '') + fMoney('f-ret', T('cf_ret'), d ? d.retention : '', ' ') +
+        '<div class="two">' + fMoney('f-amount', T('cf_amount'), d ? d.amount : '') + fText('f-pct', T('cf_pct'), '', { mode: 'decimal', cls: 'money', ph: '30', help: ' ' }) + '</div><div class="cf-sum" id="cf-sum" hidden></div>' +
+        fMoney('f-ret', T('cf_ret'), d ? d.retention : '', ' ') +
         fDate('f-due', T('cf_due'), d ? d.dueDate : '') + fText('f-desc', T('desc'), d ? d.desc : '', { ph: T('cf_desc_ph') }),
       onMount: function () {
         if (n) { markAuto('f-ret'); markAuto('f-due'); markAuto('f-ref'); }
+        /* The amount and the % of the contract are two views of one figure: type either, the other follows.
+           The amount is what is saved, so a later change to the contract sum never changes an old claim. */
+        function link(from) {
+          var p = C.projById[val('f-project')], c = p ? K.num(p.contract) : 0, pe = $('f-pct');
+          pe.disabled = !(c > 0); $('h-f-pct').textContent = c > 0 ? '' : T('cf_pct_none');
+          if (!(c > 0)) { pe.value = ''; return; }
+          if (from === 'pct') { var x = readPct(); if (!isNaN(x)) $('f-amount').value = K.fmtNum(K.r2(c * x / 100)); }
+          else if (document.activeElement !== pe) { var a = K.parseMoney(val('f-amount')); pe.value = isNaN(a) || a <= 0 ? '' : pctText(a / c * 100); }
+        }
         function recalc() {
           var p = C.projById[val('f-project')], amt = K.parseMoney(val('f-amount'));
+          var con = p ? K.num(p.contract) : 0, sum = $('cf-sum');
+          if (con > 0) {
+            var tot = K.r2(claimedOther(p.id) + (isNaN(amt) ? 0 : amt)), over = tot > con + 0.004;
+            sum.hidden = false; sum.className = 'cf-sum' + (over ? ' over' : '');
+            sum.textContent = over ? T('cf_over', pctText(tot / con * 100), moneyText(tot - con)) : T(!isNaN(amt) && amt > 0 ? 'cf_sofar' : 'cf_sofar0', moneyText(con), pctText(tot / con * 100), moneyText(con - tot));
+          } else sum.hidden = true;
           if (p) {
             setAuto('f-ref', nextRef(p.id));
             if (!isNaN(amt)) setAuto('f-ret', K.fmtNum(K.suggestRetention(p, amt, heldOther(p.id))));
@@ -1338,11 +1359,16 @@
           if (!isNaN(amt) && !isNaN(ret)) txt += ' ' + T('cf_net', moneyText(amt - ret));
           $('h-f-ret').textContent = txt;
         }
+        $('f-amount').addEventListener('input', function () { typed = 'amt'; link('amt'); });
+        $('f-pct').addEventListener('input', function () { typed = 'pct'; err('f-pct', ''); link('pct'); recalc(); });
+        $('f-pct').addEventListener('change', function () { var x = readPct(); if (!isNaN(x)) $('f-pct').value = pctText(x); });   // 0.3 shows as 30 once the box is left
+        $('f-project').addEventListener('change', function () { link(typed); });
         ['f-project', 'f-amount', 'f-date', 'f-ret'].forEach(function (i) { $(i).addEventListener('input', recalc); $(i).addEventListener('change', recalc); });
-        recalc();
+        link('amt'); recalc();
       },
       onSubmit: function () {
         var p = val('f-project'); if (!C.projById[p]) return err('f-project', T('e_project')); err('f-project', '');
+        if (typed === 'pct' && val('f-pct') !== '' && isNaN(readPct())) return err('f-pct', T('cf_pct_bad')); err('f-pct', '');
         var amt = needMoney('f-amount'); if (amt === null) return;
         var ret = val('f-ret') === '' ? 0 : needMoney('f-ret', true); if (ret === null) return;
         if (ret > amt) return err('f-ret', T('e_ret_big'));
