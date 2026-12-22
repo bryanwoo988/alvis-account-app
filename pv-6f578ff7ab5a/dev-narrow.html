@@ -85,6 +85,9 @@
   if (q.get('clean') === 'stub') ['acct.signedin', 'acct.book', 'acct.multi'].forEach(function (k) { localStorage.removeItem(k); });
   var seedNote = q.get('seed') === 'width-test' ? seed(false) : q.get('seed') === 'groups-test' ? seed(true) : '';
   if (q.get('lang')) localStorage.setItem('acct.lang', q.get('lang'));
+  /* ?charts=dates: show the charts with their own start and end dates, to look at the two date boxes */
+  if (q.get('charts') === 'dates') localStorage.setItem('acct.charts', JSON.stringify({ period: 'custom', from: '2026-10-01', to: '2026-12-31', spend: 'bars', flow: 'line' }));
+  if (q.get('charts') === 'year') localStorage.setItem('acct.charts', JSON.stringify({ period: 'year', from: '', to: '', spend: 'bars', flow: 'line' }));
 
   function name(e) { var c = typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).join('.') : ''; return e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + c; }
   function scrolls(e, win) { for (var p = e.parentElement; p; p = p.parentElement) { var o = win.getComputedStyle(p).overflowX; if ((o === 'auto' || o === 'scroll') && p.scrollWidth > p.clientWidth) return true; } return false; }

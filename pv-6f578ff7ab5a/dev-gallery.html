@@ -19,7 +19,7 @@
   function add(i) {
     if (i >= steps.length) return;
     var f = document.createElement('iframe'); f.inert = true; f.width = w + 22; f.height = h + 26;
-    f.src = 'dev-narrow.html?tour=1&bare=1&quiet=1&w=' + w + '&h=' + h + '&lang=' + encodeURIComponent(q.get('lang') || steps[i].split(':')[0]) + '&theme=' + encodeURIComponent(q.get('theme') || 'light') + '&stop=' + encodeURIComponent(steps[i]);
+    f.src = 'dev-narrow.html?tour=1&bare=1&quiet=1&w=' + w + '&h=' + h + '&lang=' + encodeURIComponent(q.get('lang') || steps[i].split(':')[0]) + '&theme=' + encodeURIComponent(q.get('theme') || 'light') + '&stop=' + encodeURIComponent(steps[i]) + (q.get('charts') ? '&charts=' + encodeURIComponent(q.get('charts')) : '');
     box.appendChild(f); fs.push(f); setTimeout(function () { add(i + 1); }, 1500);
   }
   setTimeout(function () { add(0); }, 6000);   // late, so a tool that reads the page as it loads does not read the frames
