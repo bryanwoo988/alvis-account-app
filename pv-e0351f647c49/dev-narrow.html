@@ -75,6 +75,12 @@
     localStorage.setItem('acct.books.v1', JSON.stringify(books)); localStorage.setItem('acct.welcome', 'done');
     return 'seeded test books' + (groups ? ' with groups and tenders' : '');
   }
+  /* for pictures: ?bare=1 shows the frame alone, ?quiet=1 keeps the frame out of the accessibility tree, ?theme=light|dark sets the look,
+     and a stop may end in @N to scroll the screen (or the open sheet) down by N */
+  var bare = !!q.get('bare'), stopAt = (q.get('stop') || '').split('@'), scrollTo = parseInt(stopAt[1], 10) || 0;
+  if (bare) { document.body.style.padding = '2px'; document.getElementById('bar').style.display = 'none'; out.style.cssText = 'margin:2px 0 0;font-size:11px;white-space:nowrap;overflow:hidden'; }
+  if (q.get('quiet')) f.inert = true;
+  if (q.get('theme')) localStorage.setItem('acct.theme', JSON.stringify({ mode: q.get('theme'), l: 'classic', d: 'midnight' }));
   var seedNote = q.get('seed') === 'width-test' ? seed(false) : q.get('seed') === 'groups-test' ? seed(true) : '';
   if (q.get('lang')) localStorage.setItem('acct.lang', q.get('lang'));
 
@@ -104,7 +110,7 @@
 
   /* The tour: every screen and every sheet, in each language, measured one after the other. ?stop=<lang>:<step> halts there for a picture. */
   f.style.width = w + 'px'; f.style.height = hh + 'px'; f.setAttribute('aria-hidden', 'true');
-  var res = [], stop = q.get('stop') || '', halted = false, langs = q.get('lang') ? [q.get('lang')] : ['en', 'ms', 'zh'];
+  var res = [], stop = stopAt[0], halted = false, langs = q.get('lang') ? [q.get('lang')] : ['en', 'ms', 'zh'];
   function D() { return f.contentDocument; }
   function mark(lang, step) { if (halted) return; fit(); var m = look(); res.push({ n: lang + ':' + step, m: m }); if (stop === lang + ':' + step) halted = true; }
   async function nav(h) { if (halted) return; f.contentWindow.location.hash = h; await wait(450); }
@@ -164,7 +170,9 @@
     var bad = res.filter(function (x) { return x.m && (x.m.sw > x.m.vw || x.m.list.length); }), miss = res.filter(function (x) { return x.missing; });
     var head = (seedNote ? esc(seedNote) + '\n' : '') + '<span class="' + (bad.length ? 'bad' : 'ok') + '">' + (halted ? 'STOPPED at ' + esc(stop) : 'TOUR DONE') + '</span>  app ' + (res[0] && res[0].m ? res[0].m.ver : '?') + '  frame ' + w + '  screens checked ' + (res.length - miss.length) + '  too wide ' + bad.length + '  not found ' + miss.length;
     out.innerHTML = head + '\n' + bad.slice(0, 40).map(function (x) { return esc(x.n + '  screen ' + x.m.vw + ' page ' + x.m.sw + '  ' + x.m.list.slice(0, 3).join(' | ')); }).join('\n') + (miss.length ? '\nnot found: ' + esc(miss.map(function (x) { return x.n; }).join(', ')) : '') + '\nchecked: ' + esc(res.filter(function (x) { return x.m; }).map(function (x) { return x.n; }).join(', '));
-    if (halted) f.removeAttribute('aria-hidden');
+    if (halted && !q.get('quiet')) f.removeAttribute('aria-hidden');
+    if (halted && scrollTo) { var sb = D().querySelector('#overlay:not([hidden]) .sheet-body'); if (sb) sb.scrollTop = scrollTo; else f.contentWindow.scrollTo(0, scrollTo); }
+    if (bare) out.textContent = (halted ? 'STOPPED ' : 'NOT REACHED ') + stop + (scrollTo ? ' @' + scrollTo : '') + '  app ' + (res[0] && res[0].m ? res[0].m.ver : '?');
   }
   run();
 })();

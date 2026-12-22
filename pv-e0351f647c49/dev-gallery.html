@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>Screens side by side</title>
+<style>body { margin: 0; padding: 6px; background: #ddd; font: 12px system-ui, sans-serif; white-space: nowrap; } iframe { border: 0; margin-right: 8px; vertical-align: top; } #done { font: 12px ui-monospace, monospace; }</style>
+</head>
+<body>
+<!-- A testing aid, not part of the app: several copies of the narrow-screen check side by side, each stopped at one screen, for pictures.
+     ?steps=zh:projects,zh:group1&w=360&h=780&lang=zh&theme=light -->
+<div id="frames"></div><div id="done">loading</div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), w = parseInt(q.get('w'), 10) || 360, h = parseInt(q.get('h'), 10) || 780, steps = (q.get('steps') || '').split(',').filter(Boolean);
+  var box = document.getElementById('frames'), fs = [];
+  if (q.get('seed')) { var s0 = document.createElement('iframe'); s0.style.display = 'none'; s0.src = 'dev-narrow.html?seed=' + encodeURIComponent(q.get('seed')) + '&w=' + w; document.body.appendChild(s0); }
+  /* one after the other, a few seconds apart, so they do not all start at once */
+  function add(i) {
+    if (i >= steps.length) return;
+    var f = document.createElement('iframe'); f.inert = true; f.width = w + 22; f.height = h + 26;
+    f.src = 'dev-narrow.html?tour=1&bare=1&quiet=1&w=' + w + '&h=' + h + '&lang=' + encodeURIComponent(q.get('lang') || steps[i].split(':')[0]) + '&theme=' + encodeURIComponent(q.get('theme') || 'light') + '&stop=' + encodeURIComponent(steps[i]);
+    box.appendChild(f); fs.push(f); setTimeout(function () { add(i + 1); }, 1500);
+  }
+  setTimeout(function () { add(0); }, q.get('seed') ? 2500 : 0);
+  setInterval(function () {
+    var n = 0, miss = 0; fs.forEach(function (f) { try { var t = f.contentDocument.getElementById('out').textContent; if (/^STOPPED/.test(t)) n++; else if (/^NOT REACHED/.test(t)) { n++; miss++; } } catch (e) { /* loading */ } });
+    document.getElementById('done').textContent = fs.length === steps.length && n === steps.length ? 'ALL ' + n + ' FRAMES READY' + (miss ? ', ' + miss + ' not reached' : '') : 'waiting ' + n + '/' + steps.length;
+  }, 700);
+})();
+</script>
+</body>
+</html>
