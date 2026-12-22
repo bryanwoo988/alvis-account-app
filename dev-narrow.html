@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Narrow-screen check</title>
+<style>
+  body { margin: 0; padding: 10px; font: 13px/1.4 system-ui, sans-serif; background: #ddd; color: #111; }
+  #bar { margin-bottom: 8px; }
+  #bar a { margin-right: 10px; }
+  iframe { border: 0; background: #fff; display: block; box-shadow: 0 0 0 2px #c00; }
+  #out { white-space: pre-wrap; margin-top: 10px; font-family: ui-monospace, monospace; font-size: 12px; }
+  .bad { color: #b00000; font-weight: 700; } .ok { color: #006b2d; font-weight: 700; }
+</style>
+</head>
+<body>
+<!-- A testing aid, not part of the app: it shows the app in a frame as narrow as a small phone and lists anything
+     that sticks out past the frame's right or left edge. Open with ?w=360 or ?w=412. -->
+<div id="bar"><b>Narrow-screen check</b> <span id="wlab"></span> · <a href="?w=360">360</a><a href="?w=412">412</a><a href="?w=320">320</a></div>
+<iframe id="f" title="app"></iframe>
+<div id="out">measuring…</div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), w = Math.max(280, Math.min(480, parseInt(q.get('w'), 10) || 360)), hh = Math.max(500, Math.min(900, parseInt(q.get('h'), 10) || 720));
+  var f = document.getElementById('f'), out = document.getElementById('out');
+  f.style.width = w + 'px'; f.style.height = hh + 'px'; f.src = './' + (location.hash || '');
+  document.getElementById('wlab').textContent = w + ' px wide';
+  function name(e) { var c = typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).join('.') : ''; return e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + c; }
+  function scrolls(e, win) { for (var p = e.parentElement; p; p = p.parentElement) { var o = win.getComputedStyle(p).overflowX; if ((o === 'auto' || o === 'scroll') && p.scrollWidth > p.clientWidth) return true; } return false; }
+  function measure() {
+    var d, win; try { d = f.contentDocument; win = f.contentWindow; } catch (e) { out.textContent = 'cannot read the frame'; return; }
+    if (!d || !d.body) return;
+    var vw = d.documentElement.clientWidth, sw = Math.max(d.documentElement.scrollWidth, d.body.scrollWidth), list = [], all = d.body.getElementsByTagName('*');
+    for (var i = 0; i < all.length; i++) {
+      var e = all[i], r = e.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      if (r.right > vw + 0.5 || r.left < -0.5) { if (win.getComputedStyle(e).visibility === 'hidden' || scrolls(e, win)) continue; list.push(name(e) + '  left ' + Math.round(r.left) + '  right ' + Math.round(r.right) + '  "' + (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40) + '"'); }
+    }
+    var ver = win.APP_VERSION || '?', lang = d.documentElement.lang || '';
+    var good = sw <= vw && !list.length;
+    out.innerHTML = '<span class="' + (good ? 'ok' : 'bad') + '">' + (good ? 'FITS' : 'TOO WIDE') + '</span>  app ' + ver + '  lang ' + lang + '  screen ' + vw + '  page ' + sw + '  sticking out: ' + list.length + '  route ' + (win.location.hash || '(home)') + '\n' + list.slice(0, 14).map(function (s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }).join('\n');
+  }
+  setInterval(measure, 800);
+})();
+</script>
+</body>
+</html>
