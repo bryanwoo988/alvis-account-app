@@ -15,7 +15,7 @@
     var raw = steps[i], lg = raw.indexOf(':') > 0 ? raw.split(':')[0] : '', s = lg ? raw.split(':')[1] : raw; if (lg) localStorage.setItem('acct.lang', lg);
     var box = document.createElement('div'); box.className = 'f'; var f = document.createElement('iframe'); f.width = w; f.height = h; box.appendChild(f); var cap = document.createElement('div'); box.appendChild(cap); document.getElementById('row').appendChild(box);
     var book = s === 'second' || s === 'second-account' || s === 'project' ? B2 : s === 'viewer' ? J : /^gamma/.test(s) ? uid + '~gamma002' : uid;
-    await new Promise(function (r) { f.onload = r; f.src = './?sb=' + encodeURIComponent(book) + (q.get('gcode') ? '&gcode=' + encodeURIComponent(q.get('gcode')) : '') + (q.get('noname') ? '&noname=1' : '') + (q.get('sw') ? '&sw=' + q.get('sw') : '') + (q.get('many') ? '&many=1' : '') + (q.get('fold') !== null ? '&fold=' + encodeURIComponent(q.get('fold')) : '') + (q.get('dropwait') ? '&dropwait=' + q.get('dropwait') : '') + (s === 'stuck' ? '&stuck=1' : '') + '&t=' + Date.now() + '#overview'; });
+    await new Promise(function (r) { f.onload = r; f.src = './?sb=' + encodeURIComponent(book) + (q.get('gcode') ? '&gcode=' + encodeURIComponent(q.get('gcode')) : '') + (q.get('noname') ? '&noname=1' : '') + (q.get('sw') ? '&sw=' + q.get('sw') : '') + (q.get('many') ? '&many=1' : '') + (q.get('tq') ? '&tq=1' : '') + (q.get('tqm') ? '&tqm=' + q.get('tqm') : '') + (q.get('fold') !== null ? '&fold=' + encodeURIComponent(q.get('fold')) : '') + (q.get('dropwait') ? '&dropwait=' + q.get('dropwait') : '') + (s === 'stuck' ? '&stuck=1' : '') + '&t=' + Date.now() + '#overview'; });
     var d = f.contentDocument, W = f.contentWindow, click = function (sel) { var e = d.querySelector(sel); if (e) e.dispatchEvent(new W.MouseEvent('click', { bubbles: true, cancelable: true })); return !!e; };
     for (var k = 0; k < 60 && !(d.querySelector('#main .card') || d.querySelector('#main .hero')); k++) await sleep(100);
     await sleep(500);
@@ -40,6 +40,9 @@
     if (s === 'ppn') { var pn = d.getElementById('pq'); pn.value = 'zzzz'; pn.dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(300); }
     if (s === 'ppsh') { click('.gsec-s[data-act="g-share"][data-id="' + (q.get('gid') || 'gA') + '"]'); await sleep(700); }
     if (s === 'ppgs') { click('.gsec-m[data-id="' + (q.get('gid') || 'gA') + '"]'); await sleep(600); var gb2 = d.getElementById('sheet-body'); if (gb2) gb2.scrollTop = +(q.get('sy') || 0); }
+    if (s === 'pt') { W.location.hash = 'tenders'; await sleep(500); }
+    if (s === 'ptw') { W.location.hash = 'tenders'; await sleep(500); click('[data-act="tq-fold"][data-k="tWonOpen"]'); await sleep(300); var sc2 = d.getElementById('tq-res'); if (sc2) W.scrollTo(0, sc2.getBoundingClientRect().top + W.pageYOffset + 600); await sleep(300); }
+    if (s === 'pplo') { click('[data-act="tq-line"]'); await sleep(400); }
     if (s === 'ppy') { var g1 = d.querySelector('#p-res .gsec'); if (g1) { W.scrollTo(0, g1.getBoundingClientRect().top + W.pageYOffset - 70); await sleep(400); } }
     if (/^pp/.test(s) && sy) { W.scrollTo(0, sy); await sleep(400); }
     if (s === 'projects' || s === 'gsheet') { W.location.hash = 'projects'; await sleep(400); }

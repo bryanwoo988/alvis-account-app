@@ -66,7 +66,7 @@
     var x = (location.hash || '').replace(/^#/, '');
     if (/^p-/.test(x)) return { name: 'project', id: x.slice(2) };
     if (/^v-/.test(x)) return { name: 'party', id: x.slice(2) };
-    if (['projects', 'ledger', 'parties', 'retention', 'reminders'].indexOf(x) >= 0) return { name: x };
+    if (['projects', 'ledger', 'parties', 'retention', 'reminders', 'tenders'].indexOf(x) >= 0) return { name: x };
     return { name: 'overview' };
   }
   function go(x) { if (location.hash === '#' + x) render(); else location.hash = x; }
@@ -487,7 +487,7 @@
     $('brand-name').textContent = appName();
     if (!inClaude) document.title = (S.settings && S.settings.company) || T('app_name');
     Array.prototype.forEach.call(document.querySelectorAll('.nav-btn'), function (b) {
-      var on = b.dataset.go === r.name || ((r.name === 'project' || r.name === 'retention' || r.name === 'reminders') && b.dataset.go === 'projects') || (r.name === 'party' && b.dataset.go === 'parties');
+      var on = b.dataset.go === r.name || ((r.name === 'project' || r.name === 'retention' || r.name === 'reminders' || r.name === 'tenders') && b.dataset.go === 'projects') || (r.name === 'party' && b.dataset.go === 'parties');
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     var main = $('main');
@@ -509,6 +509,7 @@
     else if (r.name === 'parties') html += viewParties();
     else if (r.name === 'retention') html += viewRetention();
     else if (r.name === 'reminders') html += viewReminders();
+    else if (r.name === 'tenders') html += RO ? viewProjects() : viewTenders();
     else html += viewOverview();
     main.innerHTML = html;
     if (pendingForm && boot.mode === 'ok' && (!pendingCloud || (store && store.cloud && (!pendingBook || store.bookId === pendingBook)))) { var pf = pendingForm; pendingForm = null; restoreForm(pf); }
@@ -1418,12 +1419,15 @@
   /* Projects and Retention share one screen: the same heading, and two switches under it */
   function projHead(tab) {
     if (tab === 'reminders') return head(T('nav_projects'), '', '<button class="btn primary" data-act="new-rem">' + h('rem_new_plus') + '</button>');
+    if (tab === 'tenders') return head(T('nav_projects'), '', '<button class="btn primary" data-act="new-tender">' + h('tq_new_plus') + '</button>');
     return head(T('nav_projects'), '', '<button class="icon-btn" data-act="loa" aria-label="' + h('loa_btn') + '">' + ic('scan') + '</button><button class="btn primary" data-act="new-project">' + h('new_project_plus') + '</button>');
   }
   function projTabs(cur) {
     var due = C.retDue > 0 || C.retSoon > 0;
     var b = function (to, label, extra) { return '<button type="button" class="seg-b" data-act="nav" data-to="' + to + '" aria-pressed="' + (cur === to) + '">' + esc(label) + (extra || '') + '</button>'; };
-    return '<div class="seg wide ptabs">' + b('projects', T('nav_projects'), '<span class="cnt">' + S.projects.length + '</span>') + (!see('ret') ? '' : b('retention', 'Retention', due ? '<i class="pip ret" title="' + h(C.retDue > 0 ? 'tab_ret_due' : 'tab_ret_soon') + '"></i>' : '')) +
+    var tqOpen = RO ? [] : tendersOpen(), tqLate = tqOpen.filter(function (t) { return K.parseISO(t.date) && tenderDays(t) >= 0; }).length;
+    var tq = RO || TQM !== 'tab' ? '' : b('tenders', 'Tender', tqLate ? '<i class="pip late" title="' + h('tq_line_late', tqLate) + '"></i>' : (tqOpen.length ? '<span class="cnt">' + tqOpen.length + '</span>' : ''));
+    return '<div class="seg wide ptabs' + (tq ? ' four' : '') + '">' + b('projects', T('nav_projects'), '<span class="cnt">' + S.projects.length + '</span>') + tq + (!see('ret') ? '' : b('retention', 'Retention', due ? '<i class="pip ret" title="' + h(C.retDue > 0 ? 'tab_ret_due' : 'tab_ret_soon') + '"></i>' : '')) +
       (RO ? '' : b('reminders', T('rem_tab'), remDue().length ? '<i class="pip ret"></i>' : (S.rems.length ? '<span class="cnt">' + S.rems.length + '</span>' : ''))) + '</div>';
   }
   function projSort(a, b) {
@@ -1446,7 +1450,8 @@
      Search looks at a project's name, client and contract amount, and a tender's name, client and amount.
      The filters are a group (or "no group") and a status. A group, and "no group", fold to their heading;
      what is folded is kept on this phone. While a search or a filter is on, everything that matches shows. */
-  var PF = { q: '', g: '', st: '' }, FOLD = {};
+  var PF = { q: '', g: '', st: '' }, FOLD = {}, TQM = 'tab';   /* TQM: where the tenders are, 'tab' (their own switch) or 'line' (one line at the top of the projects) */
+  try { var tqm0 = localStorage.getItem('acct.tqmode'); if (tqm0 === 'line' || tqm0 === 'tab') TQM = tqm0; } catch (e) { /* private mode */ }
   try { FOLD = JSON.parse(localStorage.getItem('acct.fold') || '{}') || {}; } catch (e) { FOLD = {}; }
   function foldKey(id) { return ((store && store.bookId) || '') + '|' + id; }
   function folded(id) { return !!FOLD[foldKey(id)]; }
@@ -1477,7 +1482,7 @@
       if (!S.projects.length) return x + '<div class="card">' + emptyBox('lock', h('ro_empty')) + '</div>';
       return x + projTabs('projects') + (S.projects.length > 1 ? pfBar([]) : '') + '<div id="p-res">' + projResults() + '</div>';
     }
-    if (!S.projects.length && !gs.length) return x + (S.quotes.length || S.rems.length ? projTabs('projects') : '') + tenderCard() + '<div class="card">' + emptyBox('proj', h('no_project_hint')) + '</div>';
+    if (!S.projects.length && !gs.length) return x + (S.quotes.length || S.rems.length || TQM === 'tab' ? projTabs('projects') : '') + (TQM === 'tab' ? '' : tenderCard()) + '<div class="card">' + emptyBox('proj', h('no_project_hint')) + '</div>';
     x += projTabs('projects') + (S.projects.length + S.quotes.length > 1 ? pfBar(gs) : '') + '<div id="p-res">' + projResults() + '</div>';
     if (CLD || gs.length) x += gs.length ? '<div class="gadd"><button type="button" class="btn small ghost" data-act="new-group">' + ic('plus') + h('g_new') + '</button></div>'
       : '<div class="card slim" role="button" tabindex="0" data-act="new-group"><span class="dot acc">' + ic('users') + '</span><span class="main"><span class="t">Group</span><span class="s">' + h('g_hint') + '</span></span><span class="btn small">' + h('g_new_plus') + '</span></div>';
@@ -1495,7 +1500,7 @@
     });
     var grid = function (l) { return '<div class="pgrid">' + l.map(projCard).join('') + '</div>'; };
     var x = '', shown = list.length;
-    if (!RO && !PF.g && !PF.st) { var tq = tenderCard(q, on); if (tq) { x += tq; if (on) shown += 1; } }
+    if (!RO && !PF.g && !PF.st && (TQM === 'line' || on)) { var tq = on ? tenderCard(q, on) : tenderLine(); if (tq) { x += tq; if (on) shown += 1; } }
     if (RO || !gs.length) { if (list.length) x += grid(list); }
     else {
       var own = ownBook();
@@ -1532,6 +1537,30 @@
     var sub = [t.client || '', t.sentDate ? T('tq_sent_on', fdate(t.sentDate)) : ''].filter(Boolean).join(' · ');
     return '<div ' + rowAttrs('edit-tender', t.id) + '><span class="dot ' + (open ? 'acc' : (t.status === 'won' ? 'in' : '')) + '">' + ic(t.status === 'won' ? 'check' : 'flag') + '</span><span class="main"><span class="tl"><span class="t">' + esc(t.name) + '</span>' + (K.num(t.amount) > 0 ? '<b class="ta num">' + money(t.amount) + '</b>' : '') + '</span>' + (sub ? '<span class="s">' + esc(sub) + '</span>' : '') +
       '<span class="chips">' + chip + ' ' + undoChip(t) + (d !== null && d >= 0 ? '<button class="btn small acc" data-act="tender-later" data-id="' + esc(t.id) + '">' + h('tq_later') + '</button>' : '') + '</span></span></div>';
+  }
+  /* B: the tenders as one line at the top of the projects; a tap opens the full list in place */
+  function tenderLine() {
+    if (!S.quotes.length) return tenderCard();
+    if (ui.tqOpen) { var c = tenderCard(); return c.replace('<button class="link" data-act="new-tender">', '<button class="link" data-act="tq-line">' + h('tq_fold') + '</button><button class="link" data-act="new-tender">'); }
+    var open = tendersOpen(), late = open.filter(function (t) { return K.parseISO(t.date) && tenderDays(t) >= 0; }).length;
+    return '<div class="card slim tqline" role="button" tabindex="0" data-act="tq-line" aria-expanded="false"><span class="dot acc">' + ic('flag') + '</span><span class="main"><span class="t">Tender</span><span class="s">' + h('tq_line_sub', open.length) + '</span></span>' +
+      (late ? '<span class="chip out">' + h('tq_line_late', late) + '</span>' : '') + '<span class="tqline-c">' + ic('chev') + '</span></div>';
+  }
+  /* A: the tenders on their own switch: open ones first (the day to ask has passed at the top), then won, then not won, folded */
+  var TQ = { q: '' };
+  function viewTenders() {
+    var x = projHead('tenders') + projTabs('tenders');
+    if (!S.quotes.length) return x + '<div class="card">' + emptyBox('flag', h('tq_hint'), '<button type="button" class="btn small" data-act="new-tender">' + h('tq_new_plus') + '</button>') + '</div>';
+    if (S.quotes.length > 1) x += '<div class="filters pfilters"><div class="search">' + ic('search') + '<input id="tqq" type="search" enterkeyhint="search" autocomplete="off" placeholder="' + h('pf_ph') + '" value="' + esc(TQ.q) + '" aria-label="' + h('search') + '">' + (TQ.q ? '<button type="button" class="sclear" data-act="tq-clear" aria-label="' + h('pf_clear') + '">' + ic('x') + '</button>' : '') + '</div></div>';
+    return x + '<div id="tq-res">' + tenderResults() + '</div>';
+  }
+  function tenderResults() {
+    var q = TQ.q.trim().toLowerCase(), hit = function (t) { return qHit(q, t.name, t.client, t.amount); };
+    var open = tendersOpen().filter(hit), won = S.quotes.filter(function (t) { return t.status === 'won' && hit(t); }), lost = S.quotes.filter(function (t) { return t.status === 'lost' && hit(t); });
+    var by = function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); }; won.sort(by); lost.sort(by);
+    var x = '<div class="card tq">' + sec(T('tq_h_open'), open.length, '', 'tender') + (open.length ? '<div class="rows">' + open.map(tenderRow).join('') + '</div>' : '<p class="tq-none">' + h(q ? 'pf_none' : 'tq_none_open') + '</p>') + '</div>';
+    var part = function (key, l, k) { if (!l.length) return ''; var f = q ? false : !ui[k]; return '<div class="gsec plain' + (f ? ' folded' : '') + '" role="button" tabindex="0" data-act="tq-fold" data-k="' + k + '" aria-expanded="' + !f + '"><span class="gsec-f">' + ic('chev') + '</span><b>' + h(key) + '</b><span class="cnt">' + l.length + '</span></div>' + (f ? '' : '<div class="card tq"><div class="rows old">' + l.map(tenderRow).join('') + '</div></div>'); };
+    return x + part('tq_s_won', won, 'tWonOpen') + part('tq_s_lost', lost, 'tLostOpen');
   }
   function tenderCard(q, on) {
     if (RO) return '';
@@ -2849,6 +2878,9 @@
     'cl-newcode': function (el) { var gid = el.dataset.id; confirmSheet(T('cl_new_code'), T('cl_new_code_text'), T('cl_new_code'), function () { return CLD.groupCode(gid, true).then(function () { setTimeout(function () { groupSheet(gid); }, 50); }, function (e) { cloudFail(e); throw e; }); }, T('cl_new_code_done')); },
     'cl-remove': function (el) { var id = el.dataset.id, gid = el.dataset.g; confirmSheet(T('cl_remove'), T('cl_remove_text'), T('cl_remove'), function () { return CLD.drop(CLD.user().uid, id, gid).then(function () { setTimeout(function () { groupSheet(gid); }, 50); }, function (e) { cloudFail(e); throw e; }); }, T('cl_removed')); },
     group: function (el) { groupSheet(el.dataset.id); },
+    'tq-line': function () { ui.tqOpen = !ui.tqOpen; pfRedraw(); },
+    'tq-fold': function (el) { var k = el.dataset.k; ui[k] = !ui[k]; var r = $('tq-res'); if (r) r.innerHTML = tenderResults(); },
+    'tq-clear': function () { TQ.q = ''; var i = $('tqq'); if (i) { i.value = ''; i.focus(); var xb = i.parentNode.querySelector('.sclear'); if (xb) xb.parentNode.removeChild(xb); } var r = $('tq-res'); if (r) r.innerHTML = tenderResults(); },
     'g-fold': function (el) { if (pfOn()) return; var k = foldKey(el.dataset.id); if (FOLD[k]) delete FOLD[k]; else FOLD[k] = 1; try { localStorage.setItem('acct.fold', JSON.stringify(FOLD)); } catch (e) { /* private mode */ } pfRedraw(); },
     'pf-clear-q': function () { PF.q = ''; var i = $('pq'); if (i) { i.value = ''; i.focus(); } pfSync(); },
     'pf-clear': function () { PF.q = ''; PF.g = ''; PF.st = ''; queueRender(); },
@@ -2963,9 +2995,9 @@
       CH.period = v; chSave(); render();
     } else if ((id === 'ch-from' || id === 'ch-to') && K.parseISO(v)) { CH[id === 'ch-from' ? 'from' : 'to'] = v; chSave(); render(); }
   });
-  document.addEventListener('input', function (ev) { if (ev.target.id === 'q') { ui.q = ev.target.value; $('ledger-list').innerHTML = ledgerList(); } if (ev.target.id === 'pq') { PF.q = ev.target.value; pfSync(); } });
+  document.addEventListener('input', function (ev) { if (ev.target.id === 'q') { ui.q = ev.target.value; $('ledger-list').innerHTML = ledgerList(); } if (ev.target.id === 'pq') { PF.q = ev.target.value; pfSync(); } if (ev.target.id === 'tqq') { TQ.q = ev.target.value; var w = ev.target.parentNode, xb = w.querySelector('.sclear'); if (TQ.q && !xb) { var b = document.createElement('button'); b.type = 'button'; b.className = 'sclear'; b.dataset.act = 'tq-clear'; b.setAttribute('aria-label', T('pf_clear')); b.innerHTML = ic('x'); w.appendChild(b); } if (!TQ.q && xb) w.removeChild(xb); var r = $('tq-res'); if (r) r.innerHTML = tenderResults(); } });
   document.addEventListener('change', function (ev) { var id = ev.target.id; if (id === 'pg' || id === 'pst') { PF[id === 'pg' ? 'g' : 'st'] = ev.target.value; ev.target.classList.toggle('on', !!ev.target.value); pfRedraw(); } });
-  document.addEventListener('keydown', function (ev) { if (ev.target.id === 'pq' && ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } });
+  document.addEventListener('keydown', function (ev) { if ((ev.target.id === 'pq' || ev.target.id === 'tqq') && ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } });
   /* the search box stays put while the results under it change; the clear mark comes and goes with the words */
   function pfSync() {
     var box = $('pq'), wrap = box && box.parentNode, xb = wrap && wrap.querySelector('.sclear');

@@ -46,6 +46,12 @@
       { id: 'q3', q: true, name: 'Kepong Clinic Renovation', client: 'Klinik Kepong', amount: 138000, sentDate: d(-20), date: d(-6), status: 'open', createdAt: Date.now() - 20 * 86400000, updatedAt: Date.now() - 20 * 86400000 },
       { id: 'q4', q: true, name: 'Bangsar Café', client: 'Ms Tan', amount: 62000, sentDate: d(-40), date: d(-26), status: 'lost', createdAt: Date.now() - 40 * 86400000, updatedAt: Date.now() - 10 * 86400000 }];
   })(); } catch (e) { console.error(e); }
+  try { if (q.get('tqm')) localStorage.setItem('acct.tqmode', q.get('tqm')); } catch (e) { /* none */ }
+  try { if (q.get('tq') && q.get('many')) { var QD = data[uid].quotes, mq = function (id, name, client, amount, sent, ask, status) { QD.push({ id: id, q: true, name: name, client: client, amount: amount, sentDate: d(sent), date: status === 'open' ? d(ask) : '', status: status, createdAt: Date.now() + sent * 86400000, updatedAt: Date.now() + sent * 86400000 }); };
+    mq('q5', 'Cheras Townhouse Extension', 'Mr Ong', 85000, -10, 4, 'open'); mq('q6', 'Puchong Factory Mezzanine', 'PFM Industries', 240000, -8, 6, 'open');
+    mq('q7', 'Ampang Bungalow Kitchen', 'Mrs Kaur', 42000, -5, 9, 'open'); mq('q8', 'Subang Office Partition', 'Subang Tech Sdn Bhd', 36500, -3, 11, 'open');
+    mq('q9', 'Kajang School Canteen', 'SK Kajang', 118000, -15, -2, 'open'); mq('q10', 'Rawang Warehouse Floor', 'RW Logistics', 156000, -4, 10, 'open');
+    mq('q11', 'Bukit Jalil Condo Unit', 'Mr Teo', 58000, -30, 0, 'won'); mq('q12', 'Shah Alam Showroom', 'SA Motors', 210000, -45, 0, 'lost'); } } catch (e) { console.error(e); }
   try { if (q.get('fold') !== null) { var fo = {}; (q.get('fold') || '').split(',').filter(Boolean).forEach(function (g) { fo[uid + '|' + g] = 1; }); localStorage.setItem('acct.fold', JSON.stringify(fo)); } } catch (e) { /* none */ }
   /* ?stuck=1: no company ever answers, the library neither, and a fresh load was tried a moment ago: the screen with the two buttons */
   try { if (q.get('stuck')) { window.__stub = { hang: {}, alive: { ok: false, how: 'late' } }; Object.keys(data).forEach(function (id) { window.__stub.hang[id] = 'silent'; }); sessionStorage.setItem('acct.rl', String(Date.now() - 30000)); } } catch (e) { /* none */ }
