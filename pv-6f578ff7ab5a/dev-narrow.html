@@ -128,6 +128,7 @@
       var books = {}; try { books = JSON.parse(localStorage.getItem('acct.books.v1')) || {}; } catch (e) { books = {}; }
       mark(lang, 'overview');
       await sheet(lang, 'settings', '[data-act="settings"]');
+      if (await tap('[data-act="settings"]')) await sheet(lang, 'versions', '[data-act="versions"]');
       await sheet(lang, 'add-menu', '#fab');
       var tabs = ['projects', 'retention', 'reminders'];
       for (var i = 0; i < tabs.length; i++) { await nav(tabs[i]); mark(lang, tabs[i]); }
