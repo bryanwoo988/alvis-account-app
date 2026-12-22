@@ -30,7 +30,7 @@
     if (/-wait$/.test(s)) { click('[data-act="confirm-yes"]'); await sleep(400); }
     if (s === 'pform' || s === 'cal') { var ps = W.__acct.state().projects, p0 = s === 'cal' ? (ps.filter(function (x) { return x.cpcDate; })[0] || ps[0]) : ps[0]; W.location.hash = 'p-' + p0.id; await sleep(500); }
     if (s === 'pform') { click('[data-act="edit-project"]'); await sleep(500); var ch = d.getElementById('w-f-group'); if (ch) ch.scrollIntoView(); }
-    if (s === 'cal') { var ib = d.querySelector('[data-act="ics"]'); if (ib) ib.scrollIntoView(); click('[data-act="ics"]') || click('[data-act="rem-cal"]'); await sleep(500); }
+    if (s === 'cal') { var pl = W.__acct.state().projects; for (var pi = 0; pi < pl.length && !d.querySelector('[data-act="ics"]'); pi++) { W.location.hash = 'p-' + pl[pi].id; await sleep(500); } var ib = d.querySelector('[data-act="ics"]'); if (ib) ib.scrollIntoView(); click('[data-act="ics"]') || click('[data-act="rem-cal"]'); await sleep(500); }
     if (s === 'kinds') { click('[data-act="settings"]'); await sleep(200); click('[data-act="kinds"]'); await sleep(500); }
     if (s === 'pvp') { W.location.hash = 'projects'; await sleep(400); click('#main .gsec b'); await sleep(500); click('[data-act="pv-person"]'); await sleep(800); }
     if (s === 'projects' || s === 'gsheet') { W.location.hash = 'projects'; await sleep(400); }
