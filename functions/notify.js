@@ -14,7 +14,7 @@ module.exports = ({ db, FieldValue, getMessaging, K, I18N }) => {
      Every notification carries its company's name as the title, and opens that company's books (?book=). */
   const ownerOf = bookId => String(bookId || '').split('~')[0];
   const open = (bookId, hash) => './?book=' + encodeURIComponent(bookId) + '#' + hash;
-  const hidden = (bookId, b) => !!(b.settings && b.settings.hidden === true) && bookId !== ownerOf(bookId);   // a company its owner put away
+  const hidden = (bookId, b) => !!(b.settings && b.settings.hidden === true);   // a company its owner put away (the first one too)
 
   /* send one person a notification on every phone they switched on, in their own language; forget phones that are gone */
   async function sendTo(uid, make) {
@@ -89,12 +89,33 @@ module.exports = ({ db, FieldValue, getMessaging, K, I18N }) => {
      (people are invited to a group, see onAccess), so this finds nothing. It stays so the function that calls it
      can stay deployed as it is. */
   async function onBook(bookId, before, after) {
+    if (after && after.dropAsked && !(before && before.dropAsked === after.dropAsked)) return dropEmpty(bookId, after.dropAsked);
     if (!before || !after) return 0;
     const was = before.viewers || [], added = (after.viewers || []).filter(u => !was.includes(u));
     if (!added.length || !on(after, 'viewer')) return 0;
     const info = after.memberInfo || {};
     return sendTo(ownerOf(bookId), lang => ({ title: company(after),
       body: t(lang, 'fo_viewer', added.map(u => (info[u] && (info[u].name || info[u].email)) || t(lang, 'cl_someone')).join(', ')), url: open(bookId, 'overview'), tag: 'viewer' }));
+  }
+
+  /* The owner asked to delete a company: the app put dropAsked on its document. The app cannot delete one itself, the
+     rules refuse. Here, and only here, a company is removed, and only an empty one: a document in any collection under it
+     keeps it, other than who was invited (access), what they may see (vp) and the name shown to them (pub), which go
+     with it. The first company of an account always stays. A company that stays gets dropNo with the reason, and the app says so. */
+  const DROP_WITH = ['access', 'vp', 'pub'];
+  async function dropEmpty(bookId, asked) {
+    const ref = db.collection('books').doc(bookId);
+    const now = await ref.get(); if (!now.exists || now.data().dropAsked !== asked) return 0;   // taken back, or already answered
+    const keep = why => ref.update({ dropAsked: FieldValue.delete(), dropNo: { at: Date.now(), why } }).then(() => 0);
+    if (!bookId.includes('~') || bookId === ownerOf(bookId)) return keep('first');
+    const filled = async () => { for (const c of await ref.listCollections()) { if (!DROP_WITH.includes(c.id) && !(await c.limit(1).get()).empty) return true; } return false; };
+    if (await filled()) return keep('records');
+    for (const code of Object.keys(now.data().groupCodes || {})) {
+      const d = db.collection('codes').doc(code), s = await d.get(); if (s.exists && s.data().bookId === bookId) await d.delete();
+    }
+    for (const name of DROP_WITH) { const s = await ref.collection(name).get(); for (const d of s.docs) await d.ref.delete(); }
+    if (await filled()) return keep('records');   // looked again right before: nothing came in meanwhile
+    await ref.delete(); return 1;
   }
 
   /* someone entered a group's invitation code (their access document appears, or gains a group): tell the owner who, and which group */

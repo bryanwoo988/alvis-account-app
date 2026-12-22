@@ -72,7 +72,8 @@
     CL.books = []; CL.booksKnown = false; CL.multi = null; CL.cur = '';
     if (!CL.user) return;
     var uid = CL.user.uid, own = null, ownKnown = false, people = [], v2 = null, joined = [], joinedKnown = false, theirs = {}, tidied = false, extras = {}, extrasOn = false;
-    function entry(id, b, ppl, isV2) { var st = b.settings || {}; return { id: id, mine: true, first: id === uid, name: String(st.company || b.name || ''), codes: Object.assign({}, b.groupCodes || {}), viewers: ppl.slice(), v2: isV2, hidden: st.hidden === true && id !== uid, created: +b.created || 0, settings: st }; }
+    /* the name is the one in the settings; the name the document was made with only stands in until the settings have one (a name that was cleared stays cleared) */
+    function entry(id, b, ppl, isV2) { var st = b.settings || {}; return { id: id, mine: true, first: id === uid, name: String(typeof st.company === 'string' ? st.company : (b.name || '')), codes: Object.assign({}, b.groupCodes || {}), viewers: ppl.slice(), v2: isV2, hidden: st.hidden === true, created: +b.created || 0, settings: st, dropNo: (b.dropNo && +b.dropNo.at) || 0 }; }
     function peopleOf(snap) { var l = []; snap.forEach(function (d) { var a = d.data(); l.push({ uid: d.id, name: String(a.name || ''), email: String(a.email || ''), joined: +a.joined || 0, groups: Array.isArray(a.groups) ? a.groups.slice() : [], costs: a.costs === true }); }); l.sort(function (a, b) { return a.joined - b.joined; }); return l; }
     function build() {
       if (!ownKnown || !joinedKnown || (own && CL.multi === null)) return;
@@ -179,6 +180,27 @@
     ['notify', 'currency', 'triggerAmount', 'theme', 'langPick'].forEach(function (k) { if (first.settings && first.settings[k] !== undefined) st[k] = JSON.parse(JSON.stringify(first.settings[k])); });
     return bookRef(id).set({ owner: uid, name: st.company, members: [uid], viewers: [], memberInfo: info, joinCode: secret(), groupCodes: {}, settings: st, created: Date.now() })
       .then(function () { return id; }, function (e) { throw denied(e) ? { code: 'not-open' } : e; });
+  }
+  /* Delete one of my further companies. The app cannot delete a company: the cloud rules refuse it, so that nothing a phone
+     does can remove books. It asks, by a mark on the company's document; the server looks that there is nothing in the
+     company at all, and only then removes it (functions/notify.js). Resolves when it is gone. Rejected with has-records when
+     the server kept it, and with not-open when nothing answered (the server part is not there yet): the mark is taken back. */
+  function dropBook(id) {
+    var uid = CL.user && CL.user.uid;
+    if (!uid || ownerOf(id) !== uid || id === uid) return Promise.reject({ code: 'refused' });
+    var ref = bookRef(id), had = (CL.books.filter(function (x) { return x.id === id; })[0] || {}).dropNo || 0, asked = Date.now();
+    return ref.update({ dropAsked: asked }).then(function () {
+      return new Promise(function (ok, no) {
+        var over = false, t = null, off = null;
+        function end(f, v) { if (over) return; over = true; clearTimeout(t); if (off) off(); f(v); }
+        off = ref.onSnapshot({ includeMetadataChanges: true }, function (d) {
+          if (!d.exists) { if (!d.metadata.fromCache) end(ok, id); return; }
+          var x = d.data(), n = (x.dropNo && +x.dropNo.at) || 0;
+          if (!x.dropAsked && n && n !== had) end(no, { code: x.dropNo.why === 'records' ? 'has-records' : 'refused' });
+        }, function (e) { end(no, e); });
+        t = setTimeout(function () { ref.update({ dropAsked: FV().delete() }).catch(function () { /* gone meanwhile */ }); end(no, { code: 'not-open' }); }, 30000);
+      });
+    });
   }
   /* the books that are open, when they are mine: groups, codes and invited people are always those books' own */
   function mineNow() { return CL.books.filter(function (x) { return x.mine && x.id === CL.cur; })[0] || CL.books.filter(function (x) { return x.mine; })[0] || null; }
@@ -504,7 +526,7 @@
     multi: function () { return CL.multi === true; },
     createBook: createBook, peek: peek,
     push: push,
-    signIn: signIn, signOut: signOut, createOwn: createOwn, groupCode: groupCode, dropGroup: dropGroup, join: join, drop: drop, setCosts: setCosts, openStore: openStore, okCode: okCode,
+    signIn: signIn, signOut: signOut, createOwn: createOwn, dropBook: dropBook, groupCode: groupCode, dropGroup: dropGroup, join: join, drop: drop, setCosts: setCosts, openStore: openStore, okCode: okCode,
     /* local testing against the emulator only: sign in as a made-up Google person */
     testSignIn: function (p) { if (!CFG || !CFG.emulatorHost) return Promise.reject(new Error('emulator only')); return CL.auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(JSON.stringify(p))); }
   };

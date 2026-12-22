@@ -2,7 +2,9 @@
      entryChanged  an entry was edited or deleted after its ten minutes -> tell the people invited to that project's group
                    (bills and payments only those the owner switched costs on for)
      groupJoined   someone entered a group's invitation code -> tell the owner who, and which group
-     viewerJoined  from before groups; finds nothing now, kept so a deploy never has to delete a function
+     viewerJoined  a company's own document changed. Since 1.11.5: the owner asked to delete a company -> look that it is
+                   empty, and only then remove it (the app cannot delete one; the rules refuse). The old job of this
+                   function, from before groups, finds nothing now
      morning       every day at 9:00 (Malaysia time) -> tell the owner what is newly due, tenders to follow up included
    What to say and to whom is in notify.js. core.js and i18n.js are the app's own files, copied in at deploy,
    so the server counts and words things exactly as the app does. */

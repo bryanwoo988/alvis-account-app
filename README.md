@@ -60,7 +60,7 @@ Cloud Functions need the project to be on the Blaze plan.
   (claims and money received; bills and payments only where the owner switched costs on). More edits within ten minutes
   of the first join its history line and tell nobody again.
 - `groupJoined`: someone joined a group with its invitation code: the owner is told who, and which group.
-- `viewerJoined`: from the time of the single invitation code. Kept deployed, no longer fires.
+- `viewerJoined`: a company's own document changed. Since 1.11.5 it carries out "delete this company": the app cannot delete a company (the rules refuse), it only asks; this function looks that the company has nothing in it at all, and only then removes it. The first company of an account, and any company with an entry, a project or a line of history, always stays. (Its old job, from the time of the single invitation code, finds nothing now.)
 - `morning`: every day at 9:00 (Malaysia time) the owner is told what became due since the last morning, in one
   notification: from one company it carries that company's name and opens it; from several it says how many things in
   how many companies and opens the list of companies.

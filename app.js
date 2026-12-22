@@ -50,7 +50,9 @@
   function monthShort(m) { return lang === 'zh' ? m + '月' : T('mon' + m); }
   function byDateDesc(a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || 0) - (a.createdAt || 0); }
   function byDateAsc(a, b) { return -byDateDesc(a, b); }
-  function appName() { return (S.settings && S.settings.company) || T('app_name'); }
+  /* The name on top. A company kept in the cloud that has no name yet is called what the list of companies calls it,
+     so the two never differ; books kept on this device alone carry the app's name. */
+  function appName() { var n = S.settings && S.settings.company; if (n) return n; var b = store && store.cloud && CLD ? curBook() : null; return b ? (b.name || T('cl_books_unnamed')) : T('app_name'); }
   function hasData() { return S.projects.length || S.parties.length || S.docs.length || S.pays.length; }
   function hasDemo() { return COLLS.some(function (c) { return S[c].some(function (o) { return o.demo; }); }); }
   function allConfirmed() { return COLLS.every(function (c) { return boot.confirmed[c]; }); }
@@ -392,7 +394,7 @@
     if (RO && (r.name === 'parties' || r.name === 'party' || r.name === 'reminders')) r = { name: r.name === 'reminders' ? 'projects' : 'overview' };   // not theirs to see
     staticWords();
     $('brand-name').textContent = appName();
-    if (!inClaude) document.title = appName();
+    if (!inClaude) document.title = (S.settings && S.settings.company) || T('app_name');
     Array.prototype.forEach.call(document.querySelectorAll('.nav-btn'), function (b) {
       var on = b.dataset.go === r.name || ((r.name === 'project' || r.name === 'retention' || r.name === 'reminders') && b.dataset.go === 'projects') || (r.name === 'party' && b.dataset.go === 'parties');
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
@@ -678,7 +680,7 @@
   function localCount() { var d; try { d = JSON.parse(localStorage.getItem('acct.books.v1')) || {}; } catch (e) { d = {}; } return COLLS.reduce(function (n, c) { return n + (d[c] || []).filter(function (o) { return !o.demo; }).length; }, 0); }
   function wantBook() {
     var books = CLD.books(), pick = ''; try { pick = localStorage.getItem('acct.book') || ''; } catch (e) { /* private mode */ }
-    return (books.filter(function (b) { return b.id === pick; })[0] || books.filter(function (b) { return b.mine; })[0] || books[0] || {}).id || '';
+    return (books.filter(function (b) { return b.id === pick; })[0] || books.filter(function (b) { return b.mine && !b.hidden; })[0] || books.filter(function (b) { return b.mine; })[0] || books[0] || {}).id || '';
   }
   function cloudChanged() {
     var u = CLD.user();
@@ -957,10 +959,37 @@
         });
       } });
   }
+  /* another company of mine that is on the list (not put away), to go to when the open one is put away or deleted */
+  function bookOther(b) { return CLD.books().filter(function (x) { return x.mine && !x.hidden && x.id !== b.id; })[0] || null; }
+  /* Put the open company away, or back on the list. Any of mine, the first too, as long as one stays on the list.
+     Its books are untouched. Putting it away opens the next one, so the screen is never left on a company that is "away". */
   function bookTuck() {
-    var b = curBook(); if (!b || !b.mine || b.first || RO) return;
-    var on = !b.hidden; S.settings = Object.assign({}, S.settings); if (on) S.settings.hidden = true; else delete S.settings.hidden;
-    saveSetting({}); closeSheet(); toast(T(on ? 'bk_hidden_toast' : 'bk_shown_toast'), false, 5000); queueRender();
+    var b = curBook(); if (!b || !b.mine || RO || PV || boot.mode !== 'ok') return;
+    var on = !b.hidden, next = on ? bookOther(b) : null; if (on && !next) return;
+    S.settings = Object.assign({}, S.settings); if (on) S.settings.hidden = true; else delete S.settings.hidden;
+    saveSetting({}); closeSheet();
+    if (next) { lsSet('acct.book', next.id); cloudChanged(); go('overview'); window.scrollTo(0, 0); }
+    toast(T(on ? 'bk_hidden_toast' : 'bk_shown_toast'), false, 5000); queueRender();
+  }
+  /* A company with nothing in it at all: no project, supplier, entry, reminder, tender, and no line of history. */
+  function bookEmpty() { return boot.mode === 'ok' && !!store && !!store.cloud && !RO && ALLC.every(function (c) { return !(S[c] || []).length; }); }
+  /* Delete the open company. Only an empty one, never the first. The app only asks: the cloud looks again that there
+     is nothing in it, and only then removes it. A company with anything in it stays, and can be put away. */
+  function bookDelete() {
+    var b = curBook(); if (!b || !b.mine || b.first || RO || PV || !bookEmpty()) return;
+    var name = b.name || T('cl_books_unnamed');
+    confirmSheet(T('g_del_named', name), T('bk_del_text'), T('bk_del'), function () {
+      var btn = document.querySelector('#sheet-body [data-act="confirm-yes"]'), was = btn ? btn.textContent : '';
+      if (btn) btn.textContent = T('cl_working');
+      return CLD.dropBook(b.id).then(function () {
+        var next = bookOther(b); if (next) lsSet('acct.book', next.id);
+        cloudChanged(); go('overview'); window.scrollTo(0, 0);
+      }, function (e) {
+        var c = (e && e.code) || ''; if (btn) btn.textContent = was;
+        closeSheet(); toast(T(c === 'has-records' ? 'bk_del_no' : c === 'not-open' ? 'bk_later' : /unavailable|network/.test(c) ? 'cl_offline' : /permission/.test(c) ? 'cl_refused' : 'err_save'), true, 7000);
+        throw e;
+      });
+    });
   }
   function accountRow() {   /* the row at the top of Settings */
     var u = CLD.user(), b = curBook();
@@ -999,7 +1028,8 @@
     x += '<section class="set-g"><h3 class="set-h">' + h('cl_join_h') + '</h3>' + fText('f-code', T('cl_join_label'), pendingJoin || '', { ph: 'ABC234', cls: 'codein' }) +
       '<div class="menu"><button type="button" class="btn block" data-act="cl-join" style="justify-content:center"' + (cloudBusy ? ' disabled' : '') + '>' + h(cloudBusy === 'join' ? 'cl_working' : 'cl_join_btn') + '</button></div></section>';
     x += '<div class="menu">' + (cur && !cur.mine ? '<button type="button" class="btn block" data-act="cl-leave" style="justify-content:center">' + h('cl_leave') + '</button>' : '') +
-      (cur && cur.mine && !cur.first && !PV ? '<button type="button" class="btn block" data-act="bk-hide" style="justify-content:center">' + h(cur.hidden ? 'bk_show' : 'bk_hide') + '</button>' : '') +
+      (cur && cur.mine && !PV && (cur.hidden || bookOther(cur)) ? '<button type="button" class="btn block" data-act="bk-hide" style="justify-content:center">' + h(cur.hidden ? 'bk_show' : 'bk_hide') + '</button>' : '') +
+      (cur && cur.mine && !cur.first && !PV && bookEmpty() ? '<button type="button" class="btn danger block" data-act="bk-del" style="justify-content:center">' + h('bk_del') + '</button>' : '') +
       '<button type="button" class="btn block" data-act="cl-sign-out" style="justify-content:center">' + h('cl_sign_out') + '</button></div>';
     openSheet({ type: 'account', title: T('cl_account'), body: x });
     if (hadNew) render();   // the "can now view" line on the overview has been seen
@@ -1958,7 +1988,7 @@
     openSheet({
       type: 'settings', title: T('settings'), submitLabel: T('done'),
       body: (CLD && !PV ? grp('cl_account', accountRow()) : '') + grp('set_g_company',
-          inp('f-company', T('set_company_s'), st.company || '', { ph: T('app_name') }) +
+          inp('f-company', T('set_company_s'), st.company || '', { ph: T('bk_name_ph') }) +
           inp('f-currency', T('set_currency'), st.currency || 'RM', { cls: 'num' }) +
           inp('f-trigger', T('set_trigger_s') + ' (' + cur() + ')', K.num(st.triggerAmount) > 0 ? K.fmtNum(st.triggerAmount) : '', { mode: 'decimal', ph: '0.00', cls: 'num' }),
           '<div class="err" id="e-f-trigger" hidden></div>' + note('set_trigger_note')) +
@@ -2449,7 +2479,7 @@
     'push-toggle': pushToggle,
     'cl-sign-out': function () { confirmSheet(T('cl_sign_out'), T('cl_sign_out_text'), T('cl_sign_out'), function () { return CLD.signOut(); }, T('cl_signed_out')); },
     'cl-own': startOwnBooks,
-    'bk-add': bookNewSheet, 'bk-hide': bookTuck, 'bk-tucked': function () { BK.tucked = !BK.tucked; var kept = keepFields(); accountSheet(); putFields(kept); },
+    'bk-add': bookNewSheet, 'bk-hide': bookTuck, 'bk-del': bookDelete, 'bk-tucked': function () { BK.tucked = !BK.tucked; var kept = keepFields(); accountSheet(); putFields(kept); },
     'cl-open': function (el) { try { localStorage.setItem('acct.book', el.dataset.id); } catch (e) { /* private mode */ } closeSheet(); cloudChanged(); go('overview'); },
     'cl-join': function () { var c = val('f-code').toUpperCase(); if (!CLD.okCode(c)) return err('f-code', T('cl_bad_code')); err('f-code', ''); joinBooks(c); },
     'cl-copy': function (el) { var c = groupCodeOf(el.dataset.id); if (c) copyText(c, 'share_copied'); },
