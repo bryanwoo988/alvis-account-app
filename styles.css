@@ -647,6 +647,12 @@ html.dark .wbtn.g { background: #131314; border-color: #8e918f; color: #e3e3e3; 
 .wspin { width: 44px; height: 44px; border-radius: 50%; border: 4px solid var(--accent-soft); border-top-color: var(--accent); animation: wspin .8s linear infinite; margin-bottom: 14px; }
 @keyframes wspin { to { transform: rotate(360deg); } }
 .wload b { font-size: 17px; font-weight: 700; } .wload span { font-size: 13.5px; color: var(--ink-2); }
+/* a taller card (the guide, the code): a smaller logo, and none where there is no room for it */
+.whero.small { overflow: hidden; }
+.whero.small .wlogo { width: 64px; height: 64px; border-radius: 19px; }
+.whero.small .tt { margin-top: 10px; font-size: 22px; }
+.whero.small .ss { display: none; }
+@media (max-height: 640px) { .whero.small { display: none; } }
 @media (max-height: 700px) {
   .whero { padding-top: calc(env(safe-area-inset-top, 0px) + 46px); padding-bottom: 12px; }
   .whero .wlogo { width: 64px; height: 64px; border-radius: 19px; }
