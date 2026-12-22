@@ -1043,8 +1043,9 @@
     var s = C.stats[id];
     var sub = [p.client ? esc(p.client) : '', p.startDate ? h('started', fdate(p.startDate)) : '', p.cpcDate ? h('completed', fdate(p.cpcDate)) : ''].filter(Boolean).join(' · ');
     var x = head(p.name, sub, '<button class="icon-btn" data-act="edit-project" data-id="' + esc(id) + '" aria-label="' + h('edit') + '">' + ic('edit') + '</button>', 'projects');
-    x += '<div class="card phero"><div class="top"><div><span class="k">' + h('lg_contract_sum') + '</span><div class="phero-val num">' + big(s.contract) + '</div></div>' + projStatusChip(s.status) + '</div>' +
-      progress(s) + '<div class="bar-legend">' + '<span><i class="key got"></i>' + h('lg_got') + ' <b>' + K.fmtNum(s.received - s.otherIn) + '</b></span><span><i class="key wait"></i>' + h('lg_claimed') + ' <b>' + K.fmtNum(s.claimed) + '</b> · ' + s.claimedPct.toFixed(0) + '%</span><span><i class="key rest"></i>' + h('lg_unclaimed') + ' <b>' + K.fmtNum(s.unclaimed) + '</b></span></div></div>';
+    var ofC = function (n) { return s.contract > 0 ? ' · ' + Math.max(0, Math.min(100, n / s.contract * 100)).toFixed(0) + '%' : ''; };   // each line of the card says what part of the contract it is
+    x += '<div class="card phero"><div class="top"><span class="k">' + h('lg_contract_sum') + '</span>' + projStatusChip(s.status) + '</div><div class="phero-val num">' + big(s.contract) + '</div>' +
+      progress(s) + '<div class="bar-legend">' + '<span><i class="key got"></i>' + h('lg_got') + ' <b>' + K.fmtNum(s.received - s.otherIn) + '</b>' + ofC(s.received - s.otherIn) + '</span><span><i class="key wait"></i>' + h('lg_claimed') + ' <b>' + K.fmtNum(s.claimed) + '</b>' + ofC(s.claimed) + '</span><span><i class="key rest"></i>' + h('lg_unclaimed') + ' <b>' + K.fmtNum(s.unclaimed) + '</b>' + ofC(s.unclaimed) + '</span></div></div>';
     x += '<div class="tiles">' + tile('in', T('pt_received'), s.received, '') +
       tile('acc', T('k_recv'), s.receivable, '', '', 'clock') +
       tile('out', T('k_cost'), s.cost, T('pt_cost_hint', K.fmtNum(s.paid), K.fmtNum(s.payable))) +
@@ -1278,7 +1279,7 @@
     p = Object.assign({ name: '', client: '', contract: '', startDate: K.todayISO(), retPct: 10, retCapPct: 5, cpcDate: '', dlpMonths: 6, halfAtCpc: true, termDays: 30, sharePct: 5, note: '' }, p || {}, (pre && pre.values) || {});
     var loaNote = pre && pre.loaNote ? pre.loaNote : (p.loaNote || '');
     var rules = fDate('f-cpc', T('pf_cpc'), p.cpcDate, T('pf_cpc_help')) +
-      '<div class="two">' + fText('f-retpct', T('pf_retpct'), p.retPct, { mode: 'decimal' }) + fText('f-retcap', T('pf_retcap'), p.retCapPct, { mode: 'decimal', help: T('pf_retcap_help') }) + '</div>' +
+      '<div class="two">' + fText('f-retpct', T('pf_retpct'), p.retPct, { mode: 'decimal' }) + fText('f-retcap', T('pf_retcap'), p.retCapPct, { mode: 'decimal', help: T('pf_retcap_help') }) + '</div><div class="cf-sum" id="pf-cap"></div>' +
       '<div class="two">' + fText('f-dlp', T('pf_dlp'), p.dlpMonths, { mode: 'numeric', help: T('pf_dlp_help') }) + fText('f-term', T('pf_term'), p.termDays, { mode: 'numeric' }) + '</div>' +
       '<label class="check"><input id="f-half" type="checkbox"' + (p.halfAtCpc ? ' checked' : '') + '><span>' + h('pf_half') + '<br><span style="color:var(--ink-2);font-size:12.5px">' + h('pf_half_help') + '</span></span></label>' +
       fText('f-share', T('pf_share'), p.sharePct === undefined ? 5 : p.sharePct, { mode: 'decimal', help: T('pf_share_help') }) +
@@ -1289,6 +1290,7 @@
         fText('f-name', T('pf_name'), p.name) + fText('f-client', T('pf_client'), p.client) + fMoney('f-contract', T('lg_contract_sum'), p.contract, T('pf_contract_help')) + fDate('f-start', T('pf_start'), p.startDate) +
         '<details class="more"' + (n && !pre ? '' : ' open') + '><summary>' + h(n ? 'pf_rules_new' : 'pf_rules') + '</summary><div class="inner">' + rules + '</div></details>' +
         fText('f-note', T('note'), p.note),
+      onMount: capNote,
       onSubmit: function () {
         var name = val('f-name'); if (!name) return err('f-name', T('e_pname')); err('f-name', '');
         var contract = val('f-contract') === '' ? 0 : needMoney('f-contract', true); if (contract === null) return;
@@ -1311,12 +1313,39 @@
     });
   }
 
+  /* under the two retention boxes of a project: what they come to for this contract, in one line */
+  function capNote() {
+    var e = $('pf-cap'); if (!e) return;
+    var upd = function () {
+      var rp = Number(val('f-retpct')), cp = Number(val('f-retcap')), con = K.parseMoney(val('f-contract'));
+      rp = isFinite(rp) && rp > 0 ? Math.min(100, rp) : 0; cp = isFinite(cp) && cp > 0 ? Math.min(100, cp) : 0;
+      e.textContent = !rp ? T('pf_cap_off') : !cp ? T('pf_cap_none', rp) : con > 0 ? T('pf_cap_eg', rp, moneyText(K.r2(con * cp / 100)), cp) : T('pf_cap_pct', rp, cp);
+    };
+    ['f-retpct', 'f-retcap', 'f-contract'].forEach(function (i) { $(i).addEventListener('input', upd); });
+    upd();
+  }
+
   function claimForm(ctx) {
     ctx = ctx || {};
     if (!S.projects.length) return needProject();
     var d = ctx.id ? C.docById[ctx.id] : null, n = !d;
     var pid = d ? d.projectId : defaultProject(ctx);
-    function heldOther(projectId) { return S.docs.reduce(function (a, o) { return a + (o.type === 'claim' && o.projectId === projectId && (!d || o.id !== d.id) ? K.num(o.retention) : 0); }, 0); }
+    /* The limit on retention follows the order of the claims: each claim holds its % until the claims before it have
+       filled the limit. So a claim counts only what the claims BEFORE it hold (earlier date; on the same date, entered
+       earlier), and the claims after it are trimmed, on the user's say, when this one takes more of the room. */
+    function others(projectId) { return S.docs.filter(function (o) { return o.type === 'claim' && o.projectId === projectId && (!d || o.id !== d.id); }); }
+    function myPos() { return d ? S.docs.indexOf(d) : Infinity; }
+    function isBefore(o, date) { var a = String(o.date || ''), b = String(date || ''); if (!K.parseISO(b) || !K.parseISO(a)) return S.docs.indexOf(o) < myPos(); return a < b || (a === b && S.docs.indexOf(o) < myPos()); }
+    function heldBefore(projectId, date) { return others(projectId).reduce(function (a, o) { return a + (isBefore(o, date) ? K.num(o.retention) : 0); }, 0); }
+    function laterClaims(projectId, date) { return others(projectId).filter(function (o) { return !isBefore(o, date); }).sort(function (x, y) { var a = String(x.date || ''), b = String(y.date || ''); return a < b ? -1 : a > b ? 1 : S.docs.indexOf(x) - S.docs.indexOf(y); }); }
+    /* what the later claims may keep once this claim holds `ret`: each keeps its own figure as far as the limit still has room */
+    function trims(p, date, ret) {
+      var cp = K.num(p.retCapPct), con = K.num(p.contract), out = [];
+      if (!(cp > 0 && con > 0)) return out;
+      var room = K.r2(con * cp / 100) - heldBefore(p.id, date) - K.num(ret);
+      laterClaims(p.id, date).forEach(function (o) { var has = K.num(o.retention), keep = K.r2(Math.max(0, Math.min(has, room))); room -= keep; if (has - keep > 0.004) out.push([o, keep]); });
+      return out;
+    }
     function nextRef(projectId) { return 'Claim ' + (S.docs.filter(function (o) { return o.type === 'claim' && o.projectId === projectId; }).length + 1); }
     function claimedOther(projectId) { return S.docs.reduce(function (a, o) { return a + (o.type === 'claim' && o.projectId === projectId && (!d || o.id !== d.id) ? K.num(o.amount) : 0); }, 0); }
     function pctText(x) { return String(Math.round(x * 100) / 100); }
@@ -1328,10 +1357,16 @@
       body: fSelect('f-project', 'Project', projOptions(false, true), pid) +
         '<div class="two">' + fText('f-ref', T('ref_no'), d ? d.ref : (pid ? nextRef(pid) : '')) + fDate('f-date', T('date'), d ? d.date : K.todayISO()) + '</div>' +
         '<div class="two">' + fMoney('f-amount', T('cf_amount'), d ? d.amount : '') + fText('f-pct', T('cf_pct'), '', { mode: 'decimal', cls: 'money', ph: '30', help: ' ' }) + '</div><div class="cf-sum" id="cf-sum" hidden></div>' +
-        fMoney('f-ret', T('cf_ret'), d ? d.retention : '', ' ') +
+        fMoney('f-ret', T('cf_ret'), d ? d.retention : '', ' ') + '<button type="button" class="btn small acc ret-fix" id="ret-fix" hidden></button>' +
+        '<label class="check ret-later" id="ret-later" hidden><input id="f-later" type="checkbox" checked><span id="ret-later-t"></span></label>' +
         fDate('f-due', T('cf_due'), d ? d.dueDate : '') + fText('f-desc', T('desc'), d ? d.desc : '', { ph: T('cf_desc_ph') }),
       onMount: function () {
-        if (n) { markAuto('f-ret'); markAuto('f-due'); markAuto('f-ref'); }
+        if (n) { markAuto('f-due'); markAuto('f-ref'); }
+        /* Retention follows the project's rule while the figure in the box is the rule's own. That holds for a new claim, and
+           for a saved one whose retention is what the rule gives for its saved amount. A figure typed by hand (a saved 0 too)
+           is never overwritten: a one-tap button offers the rule's figure instead. */
+        markAuto('f-ret');
+        if (!n) { var p0 = C.projById[d.projectId], r0 = p0 ? K.suggestRetention(p0, d.amount, heldBefore(p0.id, d.date)) : NaN; if (isNaN(r0) || Math.abs(K.num(d.retention) - r0) > 0.004) $('f-ret').dataset.auto = ''; }
         /* The amount and the % of the contract are two views of one figure: type either, the other follows.
            The amount is what is saved, so a later change to the contract sum never changes an old claim. */
         function link(from) {
@@ -1351,19 +1386,31 @@
           } else sum.hidden = true;
           if (p) {
             setAuto('f-ref', nextRef(p.id));
-            if (!isNaN(amt)) setAuto('f-ret', K.fmtNum(K.suggestRetention(p, amt, heldOther(p.id))));
+            if (!isNaN(amt)) setAuto('f-ret', K.fmtNum(K.suggestRetention(p, amt, heldBefore(p.id, val('f-date')))));
             if (K.parseISO(val('f-date'))) setAuto('f-due', K.addDays(val('f-date'), K.num(p.termDays)));
           }
           var ret = K.parseMoney(val('f-ret'));
-          var txt = p ? (K.num(p.retCapPct) > 0 ? T('cf_rule_cap', K.num(p.retPct), K.num(p.retCapPct)) : T('cf_rule', K.num(p.retPct))) : '';
+          var rp = p ? K.num(p.retPct) : 0, cp = p ? K.num(p.retCapPct) : 0, cap = cp > 0 && con > 0 ? K.r2(con * cp / 100) : 0;
+          var rule = p && !isNaN(amt) && amt > 0 ? K.suggestRetention(p, amt, heldBefore(p.id, val('f-date'))) : NaN, capped = !isNaN(rule) && rule < K.r2(amt * rp / 100) - 0.004;
+          var txt = !p || rp <= 0 ? '' : cap > 0 ? T('cf_rule_cap', rp, moneyText(cap)) : cp > 0 ? T('cf_rule_cap', rp, T('cf_cap_pct', cp)) : T('cf_rule', rp);
+          if (capped) txt += ' ' + (rule > 0 ? T('cf_rule_left', moneyText(rule)) : T('cf_rule_full'));
+          var mine = p && cap > 0 && !isNaN(ret) ? K.r2(heldBefore(p.id, val('f-date')) + ret - cap) : 0;
+          if (mine > 0.004) txt += ' ' + T('cf_rule_over', moneyText(mine));
+          var tr = p && !isNaN(ret) && !(mine > 0.004) ? trims(p, val('f-date'), ret) : [], cut = tr.reduce(function (a, t) { return a + K.num(t[0].retention) - t[1]; }, 0);
+          $('ret-later').hidden = !tr.length;
+          if (tr.length) $('ret-later-t').textContent = T('cf_later', tr.length, moneyText(cut));
           if (!isNaN(amt) && !isNaN(ret)) txt += ' ' + T('cf_net', moneyText(amt - ret));
           $('h-f-ret').textContent = txt;
+          var fix = $('ret-fix'), show = !isNaN(rule) && rp > 0 && $('f-ret').dataset.auto !== '1' && Math.abs((isNaN(ret) ? 0 : ret) - rule) > 0.004;
+          fix.hidden = !show;
+          if (show) { fix.textContent = capped ? T('cf_ret_use_cap', moneyText(rule)) : T('cf_ret_use', rp, moneyText(rule)); fix.dataset.v = K.fmtNum(rule); }
         }
         $('f-amount').addEventListener('input', function () { typed = 'amt'; link('amt'); });
         $('f-pct').addEventListener('input', function () { typed = 'pct'; err('f-pct', ''); link('pct'); recalc(); });
         $('f-pct').addEventListener('change', function () { var x = readPct(); if (!isNaN(x)) $('f-pct').value = pctText(x); });   // 0.3 shows as 30 once the box is left
         $('f-project').addEventListener('change', function () { link(typed); });
         ['f-project', 'f-amount', 'f-date', 'f-ret'].forEach(function (i) { $(i).addEventListener('input', recalc); $(i).addEventListener('change', recalc); });
+        $('ret-fix').addEventListener('click', function () { var e = $('f-ret'); e.value = this.dataset.v || ''; e.dataset.auto = '1'; err('f-ret', ''); recalc(); });
         link('amt'); recalc();
       },
       onSubmit: function () {
@@ -1374,7 +1421,9 @@
         if (ret > amt) return err('f-ret', T('e_ret_big'));
         var date = needDate('f-date'); if (!date) return;
         var o = Object.assign({}, d || {}, { id: d ? d.id : K.newId('d'), type: 'claim', projectId: p, partyId: '', date: date, ref: val('f-ref'), desc: val('f-desc'), amount: amt, retention: ret, dueDate: K.parseISO(val('f-due')) ? val('f-due') : '' });
-        submitting(save('docs', o), n ? ['docs', o.id] : null);
+        /* later claims that would now hold more than the limit leaves them: reduced only when the box, shown and ticked by default, stays ticked */
+        var tr = !$('ret-later').hidden && $('f-later').checked ? trims(C.projById[p], date, ret) : [];
+        submitting(save('docs', o).then(function () { return runAll(tr.map(function (t) { return function () { return save('docs', Object.assign({}, t[0], { retention: t[1] })); }; })); }), n ? ['docs', o.id] : null);
       },
       onDelete: n ? null : function () { deleteDoc(d); }
     });

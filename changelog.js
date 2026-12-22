@@ -1,7 +1,12 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history. */
-window.APP_VERSION = '1.9.8';
-window.APP_DATE = '2026-12-22T01:30Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.9.9';
+window.APP_DATE = '2026-12-22T02:26Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.9.9', date: '2026-12-22', items: {
+    zh: ['修好：手机上有些画面比屏幕宽，表格右边贴到边、右下角的「＋」跑到外面。原因是一条太长的标签没有换行。', 'Project 页的合约卡片：已收和还没 Claim 也显示占合约几 %。', '改 Claim 的金额时，retention 照 Project 的规则跟着算。自己填的数目不会被盖掉，下面有一个按钮，按一下就照规则算。', 'Retention 的上限照 Claim 的先后算：前面的 Claim 扣满了，后面的就不再扣。Project 的设定里会写出上限是多少钱。'],
+    en: ['Fixed: on a phone some screens were wider than the screen, so a form ran to the right edge and the round + button sat off the side. A long label that did not wrap was the cause.', 'The contract card on a project page: Received and Not yet claimed now show their % of the contract too.', 'When you change a claim\'s amount, its retention follows the project\'s rule. A figure you typed yourself is never overwritten: a button under it takes the rule\'s figure in one tap.', 'The retention limit follows the order of the claims: once earlier claims have filled it, later ones hold nothing. The project\'s settings now show the limit in money.'],
+    ms: ['Dibaiki: pada telefon, sesetengah skrin lebih lebar daripada paparan, jadi borang rapat ke tepi kanan dan butang + terkeluar. Puncanya satu label panjang yang tidak dipatahkan.', 'Kad kontrak pada halaman projek: Diterima dan Belum dituntut kini turut menunjukkan % daripada kontrak.', 'Apabila jumlah claim diubah, retention mengikut peraturan projek. Angka yang anda taip sendiri tidak ditindih: butang di bawahnya mengambil angka peraturan dengan satu ketikan.', 'Had retention mengikut turutan claim: apabila claim terdahulu sudah memenuhinya, claim kemudian tidak menahan apa-apa. Tetapan projek kini menunjukkan had dalam bentuk wang.']
+  } },
   { v: '1.9.8', date: '2026-12-22', items: {
     zh: ['开 Claim 可以填金额，也可以填占合约的 %：填 30（或 0.3）就算出金额，填金额就算出 %。', '下面会显示连这次一共 Claim 了合约的几 %、还剩多少；超过合约会提醒。'],
     en: ['A claim can be entered as an amount or as a % of the contract: type 30 (or 0.3) and the amount is worked out, or type the amount and the % is.', 'Under it you see how much of the contract is claimed with this one and what is left, with a warning when it goes over the contract.'],
