@@ -104,6 +104,13 @@
     dl: '<path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/>',
     ul: '<path d="M12 16V5"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>',
     chev: '<path d="m9 5 7 7-7 7"/>',
+    share: '<path d="M12 15V3.5"/><path d="m8 7.5 4-4 4 4"/><path d="M8 11H6.5A1.5 1.5 0 0 0 5 12.5v7A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5H16"/>',
+    plusbox: '<rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M12 8.5v7M8.5 12h7"/>',
+    dots: '<circle cx="12" cy="5.5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="18.5" r="1.3" fill="currentColor"/>',
+    install: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M12 7.5v6"/><path d="m9.5 11.5 2.5 2.5 2.5-2.5"/>',
+    phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18h3"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.500 5.6 12 3z"/>',
+    ticket: '<path d="M4 8.5A1.500 1.500 0 0 1 5.500 7h13A1.500 1.500 0 0 1 20 8.500V10a2 2 0 0 0 0 4v1.500a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 15.500V14a2 2 0 0 0 0-4z"/><path d="M14 7v10" stroke-dasharray="1.500 2.500"/>',
     trash: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>',
     qr: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 19h1"/>'
   };
@@ -607,7 +614,7 @@
       else if (!want && store && store.cloud) useStore(localStore());
       if (pendingJoin && !cloudBusy) { var code = pendingJoin; pendingJoin = ''; try { localStorage.removeItem('acct.join'); } catch (e) { /* private mode */ } joinBooks(code); }
     }
-    navAvatar();
+    navAvatar(); welcomeSync();
     if (sheetState && sheetState.type === 'account') { var keptA = keepFields(); accountSheet(); putFields(keptA); } else settingsRefresh();
     queueRender();
   }
@@ -616,7 +623,8 @@
     try { var m = /[?&]join=([A-Za-z0-9]{6,12})/.exec(location.search); if (m) { localStorage.setItem('acct.join', m[1].toUpperCase()); localStorage.setItem('acct.joinAt', String(Date.now())); history.replaceState(null, '', location.pathname + location.hash); }
       if (Date.now() - (Number(localStorage.getItem('acct.joinAt')) || 0) < 3600e3) pendingJoin = localStorage.getItem('acct.join') || ''; } catch (e) { /* private mode */ }
     CLD.listen(cloudChanged);
-    CLD.init().then(function () { if (pendingJoin && !CLD.user()) accountSheet(); });
+    welcomeStart();
+    CLD.init().then(function () { if (pendingJoin && !CLD.user()) showWelcome(); });
   }
   function busy(what, p) { cloudBusy = what; if (sheetState && sheetState.type === 'account') accountSheet(); return p.then(function (v) { cloudBusy = ''; cloudChanged(); return v; }, function (e) { cloudBusy = ''; cloudChanged(); throw e; }); }
   /* A refusal that means the Firebase project is not fully set up yet: say which set-up step, in plain words */
@@ -664,6 +672,7 @@
     if (!CLD || !CLD.push) return '';
     var st = CLD.push.state(); if (st === 'none') return '';
     var can = (st === 'on' || st === 'off') && !pushBusy;
+    if (st === 'ios') return row(T('push_phone'), T('push_ios'), '<button type="button" class="btn small acc" data-act="a2hs">' + h('a2_how') + '</button>');
     return row(T('push_phone'), T({ ios: 'push_ios', unsupported: 'push_unsupported', signedout: 'push_signedout', blocked: 'push_blocked', off: 'push_off_d', on: 'push_on_d' }[st]),
       '<button type="button" class="swt" role="switch" aria-checked="' + (st === 'on') + '" aria-label="' + h('push_phone') + '" data-act="push-toggle"' + (can ? '' : ' disabled') + '><i></i></button>');
   }
@@ -676,6 +685,121 @@
       pushBusy = false; settingsRefresh(); toast(T(r === 'on' ? 'push_on_toast' : r === 'blocked' ? 'push_blocked' : 'push_off_toast'), r === 'blocked', 5000);
     }, function () { pushBusy = false; settingsRefresh(); toast(T('push_fail'), true, 6000); });
   }
+  /* ---------- welcome page (signed out) and the "Add to Home Screen" guide ----------
+     Done the way Map Notes does it: the app's colours and logo on top, a card below with Google, an invitation
+     code, or carrying on without signing in. It shows the first time the app opens, after signing out, when an
+     invitation link is opened, and from the Account row in Settings. "Continue without signing in" is remembered,
+     so someone who keeps the books on one phone is not asked again, and books already on the device stay.
+     Only the copy on its own web address has it (the Claude page has no sign-in). */
+  var W = { shown: false, step: 'start', menu: false, busy: '', code: '', bad: false, timer: 0 };
+  var A2 = { tab: '', prompt: null };
+  function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function lsSet(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
+  function isStandalone() { return !!(navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)); }
+  function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  var GLOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.540 0 6.710 1.220 9.210 3.600l6.850-6.850C35.900 2.380 30.470 0 24 0 14.620 0 6.510 5.380 2.560 13.220l7.980 6.190C12.430 13.720 17.740 9.500 24 9.500z"/><path fill="#4285F4" d="M46.980 24.550c0-1.570-.150-3.090-.380-4.550H24v9.020h12.940c-.580 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z"/><path fill="#FBBC05" d="M10.530 28.590A14.500 14.500 0 0 1 9.750 24c0-1.600.280-3.140.780-4.590l-7.980-6.190A23.900 23.900 0 0 0 0 24c0 3.880.920 7.540 2.560 10.780l7.970-6.190z"/><path fill="#34A853" d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z"/></svg>';
+  /* the guide: three steps with pictures and very few words, the phone in hand first */
+  function a2hsHtml() {
+    var tab = A2.tab || (isIOS() ? 'ios' : 'android');
+    var step = function (n, icon, main, sub) { return '<li class="a2-s"><span class="a2-n">' + n + '</span><span class="a2-t"><b>' + h(main) + '</b>' + (sub ? '<small>' + h(sub) + '</small>' : '') + '</span><span class="a2-i">' + ic(icon) + '</span></li>'; };
+    var x = '<div class="seg wide">' + [['ios', 'iPhone'], ['android', 'Android']].map(function (t) { return '<button type="button" class="seg-b" data-act="a2-tab" data-v="' + t[0] + '" aria-pressed="' + (tab === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>';
+    if (isStandalone()) x += '<p class="a2-ok">' + ic('check') + '<span>' + h('a2_done') + '</span></p>';
+    if (tab === 'ios') x += '<p class="a2-in">' + h('a2_i_in') + '</p><ol class="a2-list">' + step(1, 'share', 'a2_i1', 'a2_i1_d') + step(2, 'plusbox', 'a2_i2', 'a2_i2_d') + step(3, 'check', 'a2_i3', 'a2_i3_d') + '</ol>';
+    else x += '<p class="a2-in">' + h('a2_a_in') + '</p>' + (A2.prompt ? '<button type="button" class="btn primary block lg" data-act="a2-install" style="margin-top:10px">' + ic('install') + h('a2_install_btn') + '</button><p class="a2-in">' + h('a2_or_steps') + '</p>' : '') +
+      '<ol class="a2-list">' + step(1, 'dots', 'a2_a1', '') + step(2, 'install', 'a2_a2', 'a2_a2_d') + step(3, 'check', 'a2_a3', '') + '</ol>';
+    return x + '<p class="a2-then">' + h('a2_then') + '</p>';
+  }
+  function a2hsSheet() { openSheet({ type: 'a2hs', title: T('a2_title'), body: a2hsHtml() }); }
+  function a2Redraw() { if (W.shown && W.step === 'a2hs') renderWelcome(); else if (sheetState && sheetState.type === 'a2hs') a2hsSheet(); }
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); A2.prompt = e; a2Redraw(); });
+  window.addEventListener('appinstalled', function () { A2.prompt = null; a2Redraw(); });
+  function a2Install() {
+    var p = A2.prompt; if (!p) return;
+    A2.prompt = null; try { p.prompt(); } catch (e) { /* the browser shows nothing: the steps are still there */ }
+    a2Redraw();
+  }
+
+  function welcomeFirst() { return !lsGet('acct.viewerseen') && !lsGet('acct.book') && !lsGet('acct.push') && localCount() === 0; }
+  /* when the app opens: a first visit or a signed-out visit sees the page at once; someone who was signed in sees
+     the app at once (their sign-in is confirmed a moment later, and only then would the page come up) */
+  function welcomeStart() {
+    if (!CLD) return;
+    if (!lsGet('acct.welcome')) lsSet('acct.welcome', welcomeFirst() ? 'show' : 'done');
+    if (lsGet('acct.welcome') === 'show' && !lsGet('acct.signedin')) showWelcome();
+  }
+  /* each time the sign-in state is known or changes */
+  function welcomeSync() {
+    var u = CLD.user();
+    if (u) {
+      lsSet('acct.signedin', '1'); lsSet('acct.welcome', 'done');
+      if (W.shown) { if (CLD.booksKnown()) leaveWelcome(); else if (W.busy !== 'books') { W.busy = 'books'; renderWelcome(); clearTimeout(W.timer); W.timer = setTimeout(leaveWelcome, 6000); } }
+    } else if (CLD.known()) {
+      if (lsGet('acct.signedin')) { lsSet('acct.signedin', null); lsSet('acct.welcome', 'show'); }
+      if (W.shown) { if (W.busy !== 'google') renderWelcome(); }
+      else if (lsGet('acct.welcome') === 'show' || pendingJoin) showWelcome();
+    }
+  }
+  function showWelcome(step) {
+    if (!CLD || CLD.user()) return;
+    W.step = step || 'start'; W.menu = false; W.busy = ''; W.bad = false;
+    var first = !W.shown; W.shown = true;
+    if (sheetState) closeSheet();
+    renderWelcome(!first); $('welcome').hidden = false; document.documentElement.classList.add('welcoming');
+  }
+  function hideWelcome() {
+    if (!W.shown) return;
+    W.shown = false; W.busy = ''; clearTimeout(W.timer);
+    var w = $('welcome'); w.hidden = true; w.innerHTML = ''; w.classList.remove('leave'); document.documentElement.classList.remove('welcoming');
+  }
+  /* signed in from the page: it fades into the app; a new account is then asked what to do with it */
+  function leaveWelcome() {
+    if (!W.shown) return;
+    clearTimeout(W.timer); $('welcome').classList.add('leave');
+    setTimeout(function () {
+      hideWelcome();
+      if (CLD.user() && CLD.booksKnown() && !CLD.books().length && !pendingJoin && !cloudBusy && !sheetState) accountSheet();
+    }, 320);
+  }
+  function renderWelcome(still) {
+    var w = $('welcome'); if (!w) return;
+    var old = $('w-code'); if (old) W.code = old.value;
+    var gBtn = function (label) { return '<button type="button" class="wbtn g" data-act="w-google"' + (CLD.known() ? '' : ' aria-busy="true"') + '>' + GLOGO + '<span>' + h(label) + '</span></button>'; };
+    var back = '<button type="button" class="wback" data-act="w-step" data-v="start">' + ic('back') + h('w_back') + '</button>';
+    var links = '<div class="wlinks">' + (pendingJoin ? '' : '<button type="button" class="wlink" data-act="w-step" data-v="code">' + ic('ticket') + h('w_code_link') + '</button>') +
+      (isStandalone() ? '' : '<button type="button" class="wlink" data-act="w-step" data-v="a2hs">' + ic('phone') + h('a2_title') + '</button>') + '</div>';
+    var card;
+    if (W.busy) card = '<div class="wload"><div class="wspin"></div><b>' + h(W.busy === 'books' ? 'w_loading' : 'w_signing') + '</b>' + (W.busy === 'google' ? '<span>' + h('w_sign_hint') + '</span>' : '') + '</div>';
+    else if (W.step === 'a2hs') card = back + '<h2>' + h('a2_title') + '</h2>' + a2hsHtml();
+    else if (W.step === 'code') card = back + '<h2>' + h('w_code_title') + '</h2><p class="wlead">' + h('w_code_lead') + '</p>' +
+      '<input id="w-code" class="wcode" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="12" placeholder="ABC234" value="' + esc(W.code) + '" aria-label="' + h('cl_code') + '">' +
+      '<p class="werr"' + (W.bad ? '' : ' hidden') + '>' + h('cl_bad_code') + '</p>' + gBtn('w_code_go');
+    else if (pendingJoin) card = '<div class="winv"><span class="winv-i">' + ic('ticket') + '</span><span><b>' + h('w_inv') + '</b><small>' + h('w_inv_code', pendingJoin) + '</small></span></div>' +
+      gBtn('w_code_go') + '<div class="wor">' + h('w_or') + '</div><button type="button" class="wbtn gst" data-act="w-guest">' + h('w_guest') + '</button>' + links;
+    else card = '<h2>' + h('w_title') + '</h2><p class="wlead">' + h('w_lead') + '</p>' + gBtn('w_google') +
+      '<div class="wor">' + h('w_or') + '</div><button type="button" class="wbtn gst" data-act="w-guest">' + h('w_guest') + '</button><p class="wsub">' + h('w_guest_sub') + '</p>' + links;
+    var tall = !W.busy && (W.step === 'a2hs' || W.step === 'code');
+    w.innerHTML = '<div class="rings" aria-hidden="true">' + [220, 340, 470, 620].map(function (d) { return '<i style="width:' + d + 'px;height:' + d + 'px"></i>'; }).join('') + '</div>' +
+      '<button type="button" class="wlang" data-act="w-menu" aria-haspopup="true" aria-expanded="' + W.menu + '">' + ic('globe') + esc(I18N[lang].lang_name) + '<span aria-hidden="true">▾</span></button>' +
+      '<div class="hero' + (tall ? ' small' : '') + '"><div class="wlogo">' + BRAND + '</div><div class="tt">' + h('app_name') + '</div><div class="ss">' + h('w_tag') + '</div></div>' +
+      '<div class="wcard' + (still ? ' still' : '') + (tall ? ' tall' : '') + '">' + card + '</div>' +
+      (W.menu ? '<div class="wdim" data-act="w-menu"></div><div class="wmenu">' + LANGS.map(function (l) { return '<button type="button" class="' + (l === lang ? 'on' : '') + '" data-act="w-lang" data-lang="' + l + '">' + esc(I18N[l].lang_name) + (l === lang ? ic('check') : '') + '</button>'; }).join('') + '</div>' : '');
+    var inp = $('w-code'); if (inp) inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); welcomeGoogle(); } });
+    if (inp) inp.addEventListener('input', function () { W.code = inp.value; if (W.bad) { W.bad = false; var e = w.querySelector('.werr'); if (e) e.hidden = true; } });
+  }
+  function welcomeGoogle() {
+    if (W.busy || !CLD.known()) return;
+    if (W.step === 'code') {
+      var c = String(($('w-code') || {}).value || '').replace(/\s+/g, '').toUpperCase(); W.code = c;
+      if (!CLD.okCode(c)) { W.bad = true; return renderWelcome(true); }
+      pendingJoin = c; lsSet('acct.join', c); lsSet('acct.joinAt', String(Date.now()));
+    }
+    var bad = function (e) { W.busy = ''; if (W.shown) renderWelcome(true); toast(e && e.code === 'auth/network-request-failed' ? T('cl_offline') : cloudSetupMsg(e) || (e && e.message) || T('cl_offline'), true, 8000); };
+    if (CLD.error()) return bad(CLD.error());
+    cloudWhy = ''; W.busy = 'google'; renderWelcome(true);
+    busy('in', CLD.signIn()).then(function (ok) { if (!ok && !CLD.user() && W.busy === 'google') { W.busy = ''; if (W.shown) renderWelcome(true); } }, bad);
+  }
+  function welcomeGuest() { lsSet('acct.welcome', 'done'); hideWelcome(); }
+
   /* The signed-in person's Google picture. The first letter of their name sits under it, so someone with no picture,
      or a picture that did not load (offline), still sees something of their own and never a broken image. */
   var avBad = {}, NAV_GEAR = null;
@@ -1424,6 +1548,7 @@
         grp('set_g_about',
           (swOK ? verRow() : '') +
           tap('versions', 'clock', 'ink', 'version_history', '', swOK ? '' : 'v' + (window.APP_VERSION || '')) +
+          (inClaude || isStandalone() ? '' : tap('a2hs', 'phone', 'ink', 'a2_title', 'a2_row_d')) +
           tap('share', 'qr', 'ink', 'share_app', 'share_app_d') +
           (hasDemo() ? tap('clear-demo', 'trash', 'out', 'demo_clear', 'demo_clear_d') : '')),
       onMount: function () {
@@ -1561,7 +1686,10 @@
   function shareSheet() {
     var url = shareUrl();
     if (!url) return openSheet({ title: T('share_title'), body: '<p class="confirm-text">' + h('share_none') + '</p>' });
-    openSheet({ title: T('share_title'), body: '<p class="confirm-text">' + h('share_text') + '</p><div class="qr" id="qr-box"><div class="spin"></div></div><div class="field"><input id="f-shareurl" type="text" readonly value="' + esc(url) + '"></div><div class="menu"><button type="button" class="btn primary block" data-act="share-copy" style="justify-content:center">' + h('share_copy') + '</button></div>',
+    var can = typeof navigator.share === 'function';   /* the phone's own share menu, where the browser has one */
+    openSheet({ type: 'share', title: T('share_title'), body: '<div class="qr" id="qr-box"><div class="spin"></div></div><p class="confirm-text share-n">' + h('share_text') + '</p><div class="field"><input id="f-shareurl" type="text" readonly value="' + esc(url) + '"></div><div class="menu">' +
+        (can ? '<button type="button" class="btn primary block lg" data-act="share-native" style="justify-content:center">' + ic('share') + h('share_btn') + '</button>' : '') +
+        '<button type="button" class="btn block' + (can ? '' : ' primary') + '" data-act="share-copy" style="justify-content:center">' + h('share_copy') + '</button></div>',
       onMount: function () {
         loadScript('vendor/qrcode.js').then(function () {
           var box = $('qr-box'); if (!box || !window.qrcode) return;
@@ -1862,7 +1990,12 @@
     lang: function (el) { chooseLang(el.dataset.lang); },
     'sheet-close': closeSheet,
     'log-f': function (el) { ui.logf = el.dataset.v; render(); },
-    account: function () { if (CLD) accountSheet(); },
+    account: function () { if (!CLD) return; if (!CLD.user() && CLD.known() && !CLD.error()) showWelcome(); else accountSheet(); },
+    'w-google': welcomeGoogle, 'w-guest': welcomeGuest,
+    'w-step': function (el) { W.step = el.dataset.v; W.menu = false; W.bad = false; renderWelcome(true); },
+    'w-menu': function () { W.menu = !W.menu; renderWelcome(true); },
+    'w-lang': function (el) { W.menu = false; chooseLang(el.dataset.lang); renderWelcome(true); },
+    a2hs: a2hsSheet, 'a2-tab': function (el) { A2.tab = el.dataset.v; a2Redraw(); }, 'a2-install': a2Install,
     'cl-sign-in': cloudSignIn,
     'push-toggle': pushToggle,
     'cl-sign-out': function () { confirmSheet(T('cl_sign_out'), T('cl_sign_out_text'), T('cl_sign_out'), function () { return CLD.signOut(); }, T('cl_signed_out')); },
@@ -1927,6 +2060,9 @@
     'backup-save': backupSave,
     versions: versionSheet,
     share: shareSheet,
+    'share-native': function () {
+      try { navigator.share({ title: T('app_name'), text: T('share_msg'), url: shareUrl() }).catch(function () { /* closed without sharing */ }); } catch (e) { ACT['share-copy'](); }
+    },
     'share-copy': function () { try { navigator.clipboard.writeText(shareUrl()).then(function () { toast(T('share_copied')); }, function () { var e = $('f-shareurl'); if (e) e.select(); }); } catch (e) { var el = $('f-shareurl'); if (el) el.select(); } },
     'theme-mode': function (el) { themeSet({ mode: el.dataset.v }); },
     'theme-pick': function (el) { themeSet(el.dataset.g === 'L' ? { l: el.dataset.v } : { d: el.dataset.v }); },
