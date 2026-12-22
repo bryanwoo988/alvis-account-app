@@ -862,6 +862,7 @@
     g_sw_ret: ['Retention', 'Retention', 'Retention'],
     g_sw_costs: ['成本和账单', 'Costs & bills', 'Kos & bil'],
     g_sw_profit: ['赚多少', 'Profit', 'Untung'],
+    g_sw_ret_d: ['要先开 Claim：retention 是从 Claim 扣的', 'Needs claims: retention is held from them', 'Perlu claim: retention ditahan daripadanya'],
     g_sw_note: ['这些开关在他所有的 Group 都一样。你的分成谁都看不到。', 'These switches are the same in all their groups. Nobody sees your share.', 'Suis ini sama dalam semua kumpulannya. Bahagian anda tidak dilihat sesiapa.'],
     pv_person: ['预览他看到的', 'Preview what they see', 'Pratonton paparan mereka'],
     g_costs_d: ['账单和付款。他就算得出你赚多少。', 'Bills and payments. They can then work out your profit.', 'Bil dan bayaran. Mereka boleh mengira untung anda.'],

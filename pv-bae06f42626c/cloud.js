@@ -523,7 +523,7 @@
             var r = p.exists ? +p.data().rev || 0 : 0; if (rev !== null && r !== rev && !p.metadata.fromCache) refresh(); if (!p.metadata.fromCache) rev = r;
             pubS = p.exists ? { company: p.data().company || '', currency: p.data().currency || '' } : {}; settingsOut(); askCats();
           }, function () { pubOn = false; pubS = {}; settingsOut(); })); }
-          var want = acc && Array.isArray(acc.groups) ? acc.groups.filter(function (g) { return typeof g === 'string' && g; }).slice(0, 20) : [], nsw = swOf(acc);
+          var want = acc && Array.isArray(acc.groups) ? acc.groups.filter(function (g) { return typeof g === 'string' && g; }).slice(0, 20) : [], nsw = swOf(acc); if (!nsw.claims) nsw.ret = false;   // retention is held from the claims: none without them
           if (JSON.stringify(nsw) !== JSON.stringify(sw)) { Object.keys(per).forEach(stopProject); sw = nsw; costs = sw.costs; names = {}; asked = {}; askCats(); settingsOut(); }
           Object.keys(grp).forEach(function (g) { if (want.indexOf(g) < 0) stopGroup(g); });
           want.forEach(function (g) { if (!grp[g]) startGroup(g); });
