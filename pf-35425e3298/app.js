@@ -101,8 +101,15 @@
     if (v.late !== null && v.late > 0) s += ' <span class="chip out">' + esc(lateText(v.late)) + '</span>';
     return s;
   }
-  function projStatusChip(st) {
-    return st === 'active' ? '<span class="chip acc">' + h('ps_active') + '</span>' : (st === 'settled' ? '<span class="chip in">' + h('ps_settled') + '</span>' : '<span class="chip ret">' + h('ps_done') + '</span>');
+  /* After the work is done the chip says what is left: the money still to come in (contract not claimed yet, claims not paid,
+     retention held), or that a supplier is still to be paid. Someone who may not see costs is never told about suppliers. */
+  function projStatusChip(st, s) {
+    if (st === 'active') return '<span class="chip acc">' + h('ps_active') + '</span>';
+    if (st === 'settled') return '<span class="chip in">' + h('ps_settled') + '</span>';
+    var txt = !s ? T('ps_done')
+      : s.toReceive > 0.004 ? (see('claims') ? T('ps_done_recv').replace('{0}', K.fmtNum(s.toReceive).replace(/\.00$/, '')) : T('ps_done_plain'))
+      : seeCosts() ? T('ps_done_pay') : T('ps_done_plain');
+    return '<span class="chip ret">' + esc(txt) + '</span>';
   }
   var I = {
     proj: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
@@ -1463,7 +1470,7 @@
     var cl = see('claims'), pf = RO ? roProfit(p) : s.profit, ks = [];
     if (seeCosts()) ks.push(kv('k_cost', s.cost), kv('k_owe', s.payable, s.payable > 0.004 ? 'neg' : ''));
     if (pf !== null) ks.push(kv('k_profit', pf, pf >= 0 ? 'pos' : 'neg'));   // an invited person: only with profit switched on
-    return '<div class="card pcard" role="button" tabindex="0" data-act="open-project" data-id="' + esc(p.id) + '"><div class="name">' + esc(p.name) + '</div><div class="client">' + projStatusChip(s.status) + (sub ? '<span>' + sub + '</span>' : '') + '</div>' +
+    return '<div class="card pcard" role="button" tabindex="0" data-act="open-project" data-id="' + esc(p.id) + '"><div class="name">' + esc(p.name) + '</div><div class="client">' + projStatusChip(s.status, s) + (sub ? '<span>' + sub + '</span>' : '') + '</div>' +
       (cl ? '<div class="pc-mid"><div><span class="pc-pct num">' + s.claimedPct.toFixed(0) + '<small>%</small></span><span class="pc-cap">' + h('lg_claimed') + '</span></div><div class="pc-con"><span>' + h('lg_contract_sum') + '</span><b class="num">' + money(s.contract) + '</b></div></div>' +
       progress(s) + '<div class="bar-legend"><span><i class="key got"></i>' + h('lg_got') + ' <b>' + K.fmtNum(s.received) + '</b></span><span><i class="key wait"></i>' + h('lg_wait') + ' <b>' + K.fmtNum(Math.max(0, s.claimed - (s.received - s.otherIn))) + '</b></span></div>'
         : '<div class="pc-mid"><div class="pc-con"><span>' + h('lg_contract_sum') + '</span><b class="num">' + money(s.contract) + '</b></div></div>') +
@@ -1694,7 +1701,7 @@
     if (!RO && projGroups(p).length) sub = esc(T('g_is', groupNames(projGroups(p)))) + (sub ? ' · ' + sub : '');
     var x = head(p.name, sub, '<button class="icon-btn" data-act="edit-project" data-id="' + esc(id) + '" aria-label="' + h('edit') + '">' + ic('edit') + '</button>', 'projects');
     var ofC = function (n) { return s.contract > 0 ? ' · ' + Math.max(0, Math.min(100, n / s.contract * 100)).toFixed(0) + '%' : ''; };   // each line of the card says what part of the contract it is
-    x += '<div class="card phero"><div class="top"><span class="k">' + h('lg_contract_sum') + '</span>' + projStatusChip(s.status) + '</div><div class="phero-val num">' + big(s.contract) + '</div>' +
+    x += '<div class="card phero"><div class="top"><span class="k">' + h('lg_contract_sum') + '</span>' + projStatusChip(s.status, s) + '</div><div class="phero-val num">' + big(s.contract) + '</div>' +
       (!see('claims') ? '' : progress(s) + '<div class="bar-legend">' + '<span><i class="key got"></i>' + h('lg_got') + ' <b>' + K.fmtNum(s.received - s.otherIn) + '</b>' + ofC(s.received - s.otherIn) + '</span><span><i class="key wait"></i>' + h('lg_claimed') + ' <b>' + K.fmtNum(s.claimed) + '</b>' + ofC(s.claimed) + '</span><span><i class="key rest"></i>' + h('lg_unclaimed') + ' <b>' + K.fmtNum(s.unclaimed) + '</b>' + ofC(s.unclaimed) + '</span></div>') + '</div>';
     /* an invited person: what the owner switched on for them, never the owner's share */
     var costs = seeCosts(), cl = see('claims'), rt = see('ret'), pf = roProfit(p);

@@ -166,7 +166,10 @@
     not_paid: ['还没付', 'Not paid yet', 'Belum dibayar'],
     ps_active: ['进行中', 'In progress', 'Sedang berjalan'],
     ps_settled: ['已结清', 'Settled', 'Selesai'],
-    ps_done: ['已完工 · 未收完', 'Completed · to collect', 'Siap · belum dikutip'],
+    ps_done: ['已完工 · 还没结清', 'Work done · not settled', 'Siap · belum selesai'],
+    ps_done_recv: ['已完工 · 还要收 {0}', 'Work done · {0} to receive', 'Siap · {0} belum diterima'],
+    ps_done_pay: ['已完工 · 还要付 supplier', 'Work done · supplier to pay', 'Siap · pembekal belum dibayar'],
+    ps_done_plain: ['已完工', 'Work done', 'Siap'],
 
     st_got_all: ['已收齐', 'Paid in full', 'Dibayar penuh'],
     st_paid_all: ['已付清', 'Paid in full', 'Dibayar penuh'],
