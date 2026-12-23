@@ -284,9 +284,10 @@
        or without internet). So a save now waits for that. Nothing within a few seconds, no answer from the server, and
        the library does not answer a question it can answer from the device -> the save is refused as 'stuck', and the
        app says so and loads itself afresh. */
-    var seen = {}, waits = [], SAVE_WAIT = 4000;
+    var seen = {}, waits = [], SAVE_WAIT = 4000, LOG_DAYS = 30, logParts = {}, logAll = false, logOn = false, logWait = [], feed = null;
     function landed() { waits.slice().forEach(function (w) { if (w.cs.every(function (c) { return (seen[c] || 0) > w.at[c]; })) w.ok(); }); }
     ALL.forEach(function (c) { known[c] = {}; });
+    function gone(rm) { var x = {}; (rm || []).forEach(function (k) { if (/^[A-Za-z]\w{0,30}$/.test(k)) x[k] = FV().delete(); }); return x; }   // fields taken off an entry
     function clean(o) { var x = Object.assign({}, o); delete x.sat; delete x.lastLog; delete x.gone; delete x.usat; delete x.fat; return x; }
     /* keep the copies invited people read (vp, pub/info) the same as the real thing. Only writes what differs. */
     var live = null, liveSure = false, vp = null, pub, sets = null, liveN = null, liveNSure = false, vn = null, vg = null, vf = null, wantPf = null;
@@ -294,9 +295,14 @@
        then on a project and its copy are saved together: moving a project out of a group takes effect in that
        very save, also when this phone was offline at the time. */
     function v2() { return !!vp || ls('acct.v2') === bookId; }
+    /* a save holds at most 500 writes: more copies than that go in several (before, none was written at all) */
+    function chunked() {
+      var bs = [], k = 0, cur = function () { if (k++ % 450 === 0) bs.push(CL.db.batch()); return bs[bs.length - 1]; };
+      return { set: function (r, v) { cur().set(r, v); }, delete: function (r) { cur().delete(r); }, commit: function () { bs.forEach(function (x) { x.commit().catch(function () { /* tried again at the next change */ }); }); } };
+    }
     function mirror() {
       if (!live || !liveSure || !vp || pub === undefined || !sets || !liveN || !liveNSure || !vn) return;
-      var b = CL.db.batch(), n = 0, seen = {}, seenN = {};
+      var b = chunked(), n = 0, seen = {}, seenN = {};
       liveN.forEach(function (p) { seenN[p.id] = 1; var want = safeParty(p); if (!vn[p.id] || !same(vn[p.id], want)) { b.set(ref.collection('vn').doc(p.id), want); n++; } });
       Object.keys(vn).forEach(function (id) { if (!seenN[id] && id !== CATS_DOC) { b.delete(ref.collection('vn').doc(id)); n++; } });
       /* the company's own cost categories (names it gave, ones it added), for invited people who may see costs: kept with the
@@ -313,7 +319,7 @@
       if (ck || ckDiff) info.ck = ck;
       if (n) info.rev = Date.now();   // a copy was put right: tell invited people's apps to look again
       if (n || !pub || pub.company !== info.company || pub.currency !== info.currency || ckDiff) { b.set(ref.collection('pub').doc('info'), info, { merge: true }); n++; }
-      if (n && n <= 450) b.commit().catch(function () { /* tried again at the next change */ });
+      if (n) b.commit();
     }
     /* One copy per group of each project (vg: what an invited person lists), and what each project made (vf: profit
        only). Saved apart from the rest: under cloud rules from before 1.13.0 these two are refused, and the other
@@ -321,7 +327,7 @@
     function vgWant(p) { var s = safeProject(p), o = {}; s.gs.forEach(function (g) { o[g + '~' + p.id] = Object.assign({ p: p.id }, s, { g: g }); }); return o; }
     function mirror2() {
       if (!live || !liveSure) return;
-      var b = CL.db.batch(), n = 0, ids = {};
+      var b = chunked(), n = 0, ids = {};
       if (vg) {
         var want = {}; live.forEach(function (p) { Object.assign(want, vgWant(p)); });
         Object.keys(want).forEach(function (id) { if (!vg[id] || !same(vg[id], want[id])) { b.set(ref.collection('vg').doc(id), want[id]); n++; } });
@@ -331,23 +337,31 @@
         live.forEach(function (p) { ids[p.id] = 1; var w = wantPf[p.id]; if (w && (!vf[p.id] || !same(vf[p.id], w))) { b.set(ref.collection('vf').doc(p.id), w); n++; } });
         Object.keys(vf).forEach(function (id) { if (!ids[id]) { b.delete(ref.collection('vf').doc(id)); n++; } });
       }
-      if (n && n <= 450) b.commit().catch(function () { /* tried again at the next change */ });
+      if (n) b.commit();
     }
     function mirrorSoon() { clearTimeout(timer); timer = setTimeout(function () { mirror(); mirror2(); }, 1200); }
     var st = {
       cloud: true, strict: true, ro: false, bookId: bookId,
       start: function (onData, onSettings, onError) {
-        ALL.forEach(function (c) {
-          unsubs.push(ref.collection(c).onSnapshot({ includeMetadataChanges: true }, function (snap) {
+        feed = function (c, q, part) {
+          unsubs.push(q.onSnapshot({ includeMetadataChanges: true }, function (snap) {
             var items = [], quotes = [], k = {};
             snap.forEach(function (d) { var o = d.data({ serverTimestamps: 'estimate' }); k[d.id] = o.gone ? 'gone' : 'live'; if (o.gone) return; var x = clean(o); x.id = d.id; (c === 'rems' && o.q ? quotes : items).push(x); });
+            if (c === 'log') {   // the last month's lines, and all of them once the history is opened
+              logParts[part] = { items: items, k: k }; var m = {}; k = {}; items = [];
+              ['all', 'recent'].forEach(function (pt) { var x = logParts[pt]; if (x) { Object.keys(x.k).forEach(function (id) { k[id] = x.k[id]; }); x.items.forEach(function (o) { m[o.id] = o; }); } });
+              Object.keys(m).forEach(function (id) { items.push(m[id]); });
+              if (part === 'all' && !logAll) { logAll = true; logWait.splice(0).forEach(function (f) { f(); }); }
+            }
             known[c] = k; seen[c] = (seen[c] || 0) + 1; onData(c, items, !snap.metadata.fromCache);
             if (c === 'rems') onData('quotes', quotes, !snap.metadata.fromCache);
             if (c === 'projects') { live = items; liveSure = !snap.metadata.fromCache && !snap.metadata.hasPendingWrites; mirrorSoon(); }
             if (c === 'parties') { liveN = items; liveNSure = !snap.metadata.fromCache && !snap.metadata.hasPendingWrites; mirrorSoon(); }
             landed();
           }, onError));
-        });
+        };
+        ALL.forEach(function (c) { feed(c, c === 'log' ? ref.collection('log').where('at', '>', Date.now() - LOG_DAYS * 864e5) : ref.collection(c), 'recent'); });
+        if (logOn) feed('log', ref.collection('log'), 'all');
         unsubs.push(ref.onSnapshot(function (d) { sets = d.exists ? Object.assign({}, d.data().settings || {}) : {}; onSettings(Object.assign({}, sets)); mirrorSoon(); }, onError));
         /* refused under the old cloud rules: then nothing is copied, and nothing is lost.
            These three also hear when the server confirms what this phone wrote itself (META): without that, a copy this
@@ -359,7 +373,10 @@
         unsubs.push(ref.collection('vn').onSnapshot(META, function (snap) { if (snap.metadata.fromCache) return; vn = {}; snap.forEach(function (d) { vn[d.id] = d.data(); }); mirrorSoon(); }, function () { vn = null; }));
         unsubs.push(ref.collection('pub').doc('info').onSnapshot(META, function (d) { if (d.metadata.fromCache) return; pub = d.exists ? d.data() : null; mirrorSoon(); }, function () { pub = undefined; }));
       },
-      stop: function () { clearTimeout(timer); unsubs.forEach(function (u) { u(); }); unsubs = []; waits.slice().forEach(function (w) { w.ok(); }); },
+      /* The history is read in full only when it is opened: before, every start read every line ever written. */
+      logFull: function () { return logAll; },
+      needLog: function () { if (!logAll && !logOn) { logOn = true; if (feed) feed('log', ref.collection('log'), 'all'); } return logAll ? Promise.resolve() : new Promise(function (r) { logWait.push(r); }); },
+      stop: function () { clearTimeout(timer); logOn = logAll = false; logParts = {}; feed = null; logWait.splice(0).forEach(function (f) { f(); }); unsubs.forEach(function (u) { u(); }); unsubs = []; waits.slice().forEach(function (w) { w.ok(); }); },
       gone: function (c, id) { return !!known[c] && known[c][id] === 'gone'; },
       /* ops: [{ t: 'put' | 'del', c: collection, o: object | id: id, log: id of the history line saved with it }] */
       commit: function (ops) {
@@ -379,7 +396,7 @@
           } else if (BOOKS.indexOf(c) >= 0) {
             if (op.t === 'del') { if (op.log) b.update(d, { gone: true, lastLog: op.log, updatedAt: Date.now() }); else b.delete(d); }   // deleted entries stay, marked gone; an undo really removes
             else if (!exists) b.set(d, Object.assign({}, op.o, { lastLog: op.log || '', sat: FV().serverTimestamp() }));
-            else b.update(d, op.log ? Object.assign({}, op.o, { lastLog: op.log }, op.fold ? { fat: FV().serverTimestamp() } : {}) : Object.assign({}, op.o));   // fat: the entry and its folded line are stamped in the same save
+            else b.update(d, Object.assign({}, op.o, op.log ? { lastLog: op.log } : {}, op.log && op.fold ? { fat: FV().serverTimestamp() } : {}, gone(op.rm)));   // fat: the entry and its folded line are stamped in the same save
             if (c === 'projects' && v2()) {
               var was = vp && vp[id] ? vpGroups(vp[id]) : null, now = op.t === 'del' ? [] : groupsOf(op.o);
               if (op.t === 'del') b.delete(ref.collection('vp').doc(id)); else b.set(ref.collection('vp').doc(id), safeProject(op.o));

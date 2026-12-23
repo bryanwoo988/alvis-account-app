@@ -30,10 +30,17 @@
     return todayISO(d);
   }
   /* days from a to b; positive when b is later */
+  /* days since 1970 for a date, kept once worked out: the sums ask for the same few hundred dates thousands of times */
+  var DAYN = {};
+  function dayNo(s) {
+    if (typeof s !== 'string') return null;
+    if (s in DAYN) return DAYN[s];
+    var d = parseISO(s);
+    return (DAYN[s] = d ? Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000) : null);
+  }
   function daysBetween(a, b) {
-    var x = parseISO(a), y = parseISO(b);
-    if (!x || !y) return null;
-    return Math.round((y - x) / 86400000);
+    var x = dayNo(a), y = dayNo(b);
+    return x === null || y === null ? null : y - x;
   }
   function parseMoney(s) {
     if (typeof s === 'number') return isFinite(s) ? r2(s) : NaN;
@@ -170,6 +177,8 @@
     return out;
   }
 
+  function signed(p) { return p && p.refund ? -num(p.amount) : num(p.amount); }
+  function cashDir(p) { return p.refund ? (p.dir === 'in' ? 'out' : 'in') : p.dir; }   // where the money really went
   function compute(state, today) {
     today = today || todayISO();
     var projects = state.projects || [], parties = state.parties || [], docs = state.docs || [], pays = state.pays || [];
@@ -179,20 +188,20 @@
     docs.forEach(function (d) { docById[d.id] = d; });
 
     var paidByDoc = {};
-    pays.forEach(function (p) { if (p.docId && docById[p.docId]) paidByDoc[p.docId] = r2((paidByDoc[p.docId] || 0) + num(p.amount)); });
+    pays.forEach(function (p) { if (p.docId && docById[p.docId]) paidByDoc[p.docId] = r2((paidByDoc[p.docId] || 0) + signed(p)); });
 
     var docView = {};
     docs.forEach(function (d) {
       var claim = d.type === 'claim', ded = claim ? claimDeduct(d) : 0;
       var net = claim ? r2(num(d.amount) - num(d.retention) - ded) : r2(d.amount);
       var paid = paidByDoc[d.id] || 0;
-      var open = r2(net - paid), out = Math.max(0, open);
+      var open = r2(net - paid), out = Math.max(0, open), over = Math.max(0, r2(-open));
       /* money held up by a complaint is still owed, but not late: only what is owed beyond it is chased */
       var held = claim ? r2(Math.min(claimHeld(d), out)) : 0, chase = r2(out - held);
       var status = open <= 0.004 ? 'paid' : (paid > 0 ? 'part' : 'open');
       var late = null;
       if (status !== 'paid' && chase > 0.004 && d.dueDate) late = daysBetween(d.dueDate, today); /* positive: overdue */
-      docView[d.id] = { net: net, paid: paid, outstanding: out, status: status, late: late, held: held, chase: chase, deduct: ded, issue: claim && num(d.held) > 0 };
+      docView[d.id] = { net: net, paid: paid, outstanding: out, over: over, status: status, late: late, held: held, chase: chase, deduct: ded, issue: claim && num(d.held) > 0 };
     });
 
     function blank() {
@@ -221,8 +230,10 @@
         var ps = partyStats[d.partyId]; if (ps) { ps.billed += num(d.amount); ps.payable += v.outstanding; }
       }
     });
+    /* a refund is kept with the money it gives back: money back to a client lowers what came in on that claim,
+       money back from a supplier lowers what was paid on that bill (and the cost when it was paid without a bill) */
     pays.forEach(function (p) {
-      var s = bucket(p.projectId), a = num(p.amount);
+      var s = bucket(p.projectId), a = signed(p);
       if (p.dir === 'in') {
         s.received += a;
         if (p.kind === 'retention') s.retReceived += a;
@@ -358,7 +369,7 @@
       if (p.dir !== 'out') return;
       var doc = p.docId ? docById[p.docId] : null;
       if (doc ? doc.partyId !== partyId : p.partyId !== partyId) return;
-      rows.push({ kind: doc ? 'pay' : 'direct', id: p.id, date: p.date || '', ref: doc ? doc.ref || '' : '', desc: p.note || '', projectId: p.projectId || '', inAmt: doc ? 0 : r2(p.amount), outAmt: r2(p.amount), createdAt: p.createdAt || 0 });
+      rows.push({ kind: p.refund ? 'refund' : doc ? 'pay' : 'direct', id: p.id, date: p.date || '', ref: doc ? doc.ref || '' : '', desc: p.note || '', projectId: p.projectId || '', inAmt: doc ? 0 : signed(p), outAmt: signed(p), createdAt: p.createdAt || 0 });
     });
     rows.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : ((a.kind === 'bill' ? 0 : 1) - (b.kind === 'bill' ? 0 : 1)) || (a.createdAt - b.createdAt); });
     var bal = 0, tin = 0, tout = 0;
@@ -464,7 +475,7 @@
     daysBetween: daysBetween, parseMoney: parseMoney, fmtNum: fmtNum, newId: newId, suggestRetention: suggestRetention,
     retentionSchedule: retentionSchedule, releasePct: releasePct, compute: compute, toCSV: toCSV, demoData: demoData,
     CK_KEYS: CK_KEYS, claimKindList: claimKindList, claimKind: claimKind, claimWork: claimWork, holdsRet: holdsRet, depMode: depMode, claimHeld: claimHeld, claimDeduct: claimDeduct,
-    CAT_KEYS: CAT_KEYS, catKey: catKey, catList: catList, KIND_KEYS: KIND_KEYS, kindList: kindList, partyStatement: partyStatement, icsEvent: icsEvent, gcalUrl: gcalUrl };
+    CAT_KEYS: CAT_KEYS, catKey: catKey, catList: catList, KIND_KEYS: KIND_KEYS, kindList: kindList, partyStatement: partyStatement, icsEvent: icsEvent, gcalUrl: gcalUrl, signed: signed, cashDir: cashDir };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AcctCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

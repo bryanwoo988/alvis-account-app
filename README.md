@@ -86,3 +86,9 @@ A complaint: `held` (money held up, not chased as late), `issue` (what it is); o
 (what the client took off: it comes off the claim, the income, the profit and what is still to receive).
 A project may carry `depMode` (`next` = from the next claims, the default; `last` = on the final claim) and `noRet`
 (kinds that hold no retention; default `['dep']`). The owner's own names of the kinds are copied to `pub/info.ck` for invited people.
+
+## Refunds and speed (1.18.0)
+- A refund is a payment kept with the money it gives back. Money back to a client: `dir: 'in'`, `kind: 'claim'` (on a claim) or `'other'`, `refund: true`; it lowers what was received. Money back from a supplier: `dir: 'out'`, `kind: 'bill'`, `refund: true`; it lowers what was paid on that bill. `K.signed(p)` gives the amount with its sign and `K.cashDir(p)` where the money really went. Kept under the old kinds so invited people see a refund exactly where they see the payment it undoes (no rules change).
+- `docView.over`: what a claim or bill was paid beyond what it asked.
+- Signed in, the owner's app listens only to history lines of the last 30 days at the start (`where('at', '>', …)`); the whole history is read when the History tab, a list's delete check or a restore needs it (`store.needLog()`).
+- An edit in the cloud also removes the fields taken off the entry (`op.rm` → `FieldValue.delete()`); a claim or bill moved to another project takes its payments along.

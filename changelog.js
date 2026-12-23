@@ -1,8 +1,13 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history.
    at = the moment the version was published (UTC); the app shows it on the phone's own clock. 1.0.0 and 1.1.0 came before this record and have a date only. */
-window.APP_VERSION = '1.17.0';
-window.APP_DATE = '2026-12-23T15:23Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.18.0';
+window.APP_DATE = '2026-12-23T23:34Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.18.0', date: '2026-12-23', at: '2026-12-23T23:34Z', short: {"zh": ["可以记退款", "历史和长列表打开快很多"], "en": ["Refunds can be recorded", "History and long lists open much faster"], "ms": ["Bayaran balik boleh direkod", "Sejarah dan senarai panjang dibuka lebih cepat"]},
+    items: {
+    zh: ["付钱时可以选「退款给客户」，收钱时可以选 supplier 退款，钱会算回原本那张 claim 或账单；客户多付了，claim 上会显示多付多少。", "历史页和长的列表只画看得到的部分，往下滑才出来；登入后一打开只读最近一个月的历史，打开历史页才读全部。", "修好几个错误：登入后取消投诉，扣款现在会一起取消；claim 或账单换 project，收付款会跟过去；后面 claim 已扣回的押金不能删或改小；手机空间满了会说存不进去。"],
+    en: ["When paying out you can pick Refund to client, and when money comes in you can pick a supplier's refund; it counts against the claim or bill it gives back on. A claim paid too much shows how much.", "History and long lists draw only what is on screen and the rest as you scroll. Signed in, the app reads only the last month of history at the start, and the rest when History is opened.", "Fixes: signed in, unticking a complaint now removes its deduction too; moving a claim or bill to another project moves its payments; a deposit later claims take back cannot be deleted or lowered; a full phone storage now says the entry was not saved."],
+    ms: ["Semasa membayar anda boleh pilih Bayaran balik kepada klien, dan semasa menerima wang boleh pilih bayaran balik pembekal; ia dikira pada claim atau bil asal. Claim yang terlebih bayar menunjukkan jumlahnya.", "Sejarah dan senarai panjang hanya melukis apa yang di skrin dan selebihnya bila ditatal. Selepas log masuk, app membaca sejarah sebulan lepas sahaja semasa dibuka, dan selebihnya bila Sejarah dibuka.", "Pembetulan: selepas log masuk, membuang tanda aduan kini membuang potongannya juga; memindah claim atau bil ke projek lain memindah bayarannya; deposit yang sudah ditolak oleh claim seterusnya tidak boleh dipadam atau dikurangkan; storan telefon penuh kini memberitahu rekod tidak disimpan."] } },
   { v: '1.17.0', date: '2026-12-23', at: '2026-12-23T15:23Z', short: {"zh": ["Claim 分押金、进度、最后一张", "有投诉的钱分开算"], "en": ["Claims by type: deposit, progress, final", "Money held by a complaint shows apart"], "ms": ["Claim mengikut jenis: deposit, kemajuan, akhir", "Wang tertahan kerana aduan ditunjuk berasingan"]},
     items: {
     zh: ['开 claim 时选种类。押金不扣 retention，之后从下一张 claim 扣回（每个 project 也可以改成最后一张才扣），客户这次要付多少 app 自己算；retention 照这次做的工算。', '客户有投诉时打勾，写什么问题和卡住多少。卡住的钱分开显示，不算过期，也不会提醒；处理好了再填客户最后扣掉多少，收入和赚的钱会跟着少。', '设定里多了「Claim 种类」，可以改名、加新的。旧的 claim 数目不变，都算「进度」。'],
