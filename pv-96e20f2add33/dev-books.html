@@ -42,6 +42,9 @@
     if (s === 'ppgs') { click('.gsec-m[data-id="' + (q.get('gid') || 'gA') + '"]'); await sleep(600); var gb2 = d.getElementById('sheet-body'); if (gb2) gb2.scrollTop = +(q.get('sy') || 0); }
     if (s === 'pt') { W.location.hash = 'tenders'; await sleep(500); }
     if (s === 'ptw') { W.location.hash = 'tenders'; await sleep(500); click('[data-act="tq-fold"][data-k="tWonOpen"]'); await sleep(300); var sc2 = d.getElementById('tq-res'); if (sc2) W.scrollTo(0, sc2.getBoundingClientRect().top + W.pageYOffset + 600); await sleep(300); }
+    if (s === 'ovy') { W.scrollTo(0, 640); await sleep(400); }
+    if (s === 'ovend' || s === 'ppend') { if (s === 'ppend') { W.location.hash = 'projects'; await sleep(500); } W.scrollTo(0, 1e6); await sleep(400); }
+    if (s === 'ppmid') { W.scrollTo(0, 760); await sleep(400); }
     if (s === 'ppy') { var g1 = d.querySelector('#p-res .gsec'); if (g1) { W.scrollTo(0, g1.getBoundingClientRect().top + W.pageYOffset - 70); await sleep(400); } }
     if (/^pp/.test(s) && sy) { W.scrollTo(0, sy); await sleep(400); }
     if (s === 'projects' || s === 'gsheet') { W.location.hash = 'projects'; await sleep(400); }

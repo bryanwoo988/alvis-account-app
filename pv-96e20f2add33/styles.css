@@ -936,7 +936,7 @@ main > .gsec, #p-res > .gsec { margin-top: 18px; }
   html[data-fab="mid"] .nav-add .nadd svg { width: 26px; height: 26px; }
   html.ro[data-fab="mid"] .nav-add { display: none; }
   html[data-fab="float"] .fab { right: 18px; bottom: 100px; bottom: calc(100px + env(safe-area-inset-bottom, 0px)); width: 58px; height: 58px; border-radius: 50%; }
-  html[data-fab="float"] .fab.away { transform: translateY(26px) scale(.9); opacity: 0; pointer-events: none; }
+  html[data-fab="float"] .fab.away { transform: none; opacity: 1; pointer-events: auto; }   /* always there, scrolling does not move or hide it */
   html[data-fab="float"] main { padding-bottom: 190px; }
   html[data-fab="bar"]:not(.ro) .nav { left: 8px; right: 8px; padding-right: 64px; }
   html[data-fab="bar"] .fab, html[data-fab="bar"] .fab.away { right: 16px; bottom: 19px; bottom: calc(19px + env(safe-area-inset-bottom, 0px)); width: 52px; height: 52px; border-radius: 50%; box-shadow: none; }
