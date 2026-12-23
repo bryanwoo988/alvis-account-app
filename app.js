@@ -1849,7 +1849,15 @@
        scrolled to and keeps the field they were typing in. Only a different sheet starts from the top. */
     var sb = $('sheet-body'), same = !!(sheetState && o.type && sheetState.type === o.type && !$('overlay').hidden);
     var keepY = same ? sb.scrollTop : 0, act = same ? document.activeElement : null, focusId = act && act.id && sb.contains(act) ? act.id : '';
-    sheetState = o; $('toast').hidden = true;
+    /* one sheet opened from another (Settings → Notifications, a group → its share) remembers the one it came from,
+       so a back arrow (or a swipe to the right) returns there, at the same place */
+    var top = sheetBack.stack[sheetBack.stack.length - 1];
+    if (same || sheetBack.going) { /* the same sheet drawn again, or the way back being walked: the rest of the way back stays */ }
+    else if (top && top.o.type && top.o.type === o.type) sheetBack.stack.pop();   // went back to the one it came from (Done on a list)
+    else if (sheetBack.from && sheetBack.from.o === sheetState && sheetState && SHEET_HUB[sheetState.type]) sheetBack.stack.push(sheetBack.from);
+    else if (!$('overlay').hidden || !sheetState) sheetBack.stack = [];
+    var wasDirty = same && sheetState.dirty; sheetState = o; o.dirty = !!wasDirty; $('toast').hidden = true;
+    var bk = $('sheet-back'); if (bk) bk.hidden = !sheetBack.stack.length;
     $('sheet-title').textContent = o.title;
     var rec = recOf(o), fr = rec && fresh(rec.o);
     $('sheet-body').innerHTML = rec ? '<div class="recnote' + (fr ? ' undo' : '') + '">' + ic(fr ? 'clock' : 'lock') + '<span>' + (fr ? h('undo_note', minsLeft(rec.o)) : h('log_note_edit')) + '</span></div>' + o.body + histBlock(rec.coll, rec.o.id) : o.body;
@@ -1872,7 +1880,30 @@
     var first = o.focus && $(o.focus);
     if (first && window.matchMedia && window.matchMedia('(min-width: 640px)').matches) { try { first.focus(); } catch (e) { /* ignore */ } }
   }
-  function closeSheet() { closePop(); if (loaCtl) { try { loaCtl.abort(); } catch (e) { /* ignore */ } loaCtl = null; } $('overlay').hidden = true; var wasWn = sheetState && sheetState.type === 'whatsnew'; sheetState = null; $('sheet-body').innerHTML = ''; if (wasWn) paintUpd(); }
+  /* the sheets that lead to others, and how each is drawn again with what it holds now */
+  var SHEET_HUB = { settings: function () { settingsSheet(); }, account: function () { accountSheet(); }, group: function (o) { groupSheet(o.ctx); },
+    cats: function () { catsSheet(); }, kinds: function () { listSheet(LISTS.kinds); } };
+  function sheetBack() {
+    var p = sheetBack.stack.pop(); if (!p) return;
+    var ae = document.activeElement; if (ae && ae.blur && $('sheet-form').contains(ae)) ae.blur();   // a rename being typed saves first
+    closePop();
+    sheetState = null;   // so the one coming back is drawn from its top, then put back where it was
+    sheetBack.going = true; try { SHEET_HUB[p.o.type](p.o); } finally { sheetBack.going = false; }
+    if (!sheetState) { closeSheet(); return; }   // nothing to go back to any more
+    var sb = $('sheet-body'); sb.scrollTop = p.y;
+    requestAnimationFrame(function () { sb.scrollTop = p.y; });
+  }
+  sheetBack.stack = []; sheetBack.from = null;
+  (function () {   /* the back arrow lives in the sheet's top line, shown only when there is somewhere to go back to */
+    var t = $('sheet-title'); if (!t || $('sheet-back')) return;
+    var b = document.createElement('button'); b.type = 'button'; b.id = 'sheet-back'; b.className = 'icon-btn sheet-back'; b.dataset.act = 'sheet-back'; b.hidden = true;
+    b.setAttribute('aria-label', T('back')); b.innerHTML = ic('back'); t.parentNode.insertBefore(b, t);
+  })();
+  /* something typed in a sheet that is not saved yet: a tap outside it or a pull down does not throw it away */
+  function sheetDirty() { return !!(sheetState && sheetState.dirty && ['settings', 'cats', 'kinds', 'group', 'account'].indexOf(sheetState.type) < 0); }   // those save as they change
+  document.addEventListener('input', function (ev) { if (sheetState && ev.target.closest && ev.target.closest('#sheet-body')) sheetState.dirty = true; }, true);
+  function closeSheet() { var ae = document.activeElement; if (ae && ae.blur && $('sheet-form').contains(ae)) ae.blur();   /* a field being typed in saves first (Settings saves on change) */
+    sheetBack.stack = []; closePop(); if (loaCtl) { try { loaCtl.abort(); } catch (e) { /* ignore */ } loaCtl = null; } $('overlay').hidden = true; var wasWn = sheetState && sheetState.type === 'whatsnew'; sheetState = null; $('sheet-body').innerHTML = ''; if (wasWn) paintUpd(); }
   function field(id, label, inner, help, ik) {
     ik = ik || INFO_F[id] || '';
     return '<div class="field" id="w-' + id + '">' + (ik ? '<div class="lab-r"><label for="' + id + '">' + esc(label) + '</label>' + info(ik) + '</div>' : '<label for="' + id + '">' + esc(label) + '</label>') + inner + (help ? '<div class="help" id="h-' + id + '">' + esc(help) + '</div>' : '') + '<div class="err" id="e-' + id + '" hidden></div></div>';
@@ -2548,6 +2579,7 @@
     if (up) { var say = function () { setTimeout(function () { toast(T('upd_done'), false, 6000); }, 1200); }; if (document.hidden) document.addEventListener('visibilitychange', say, { once: true }); else say(); }
   }
   function saveSetting(patch) {
+    if (store && !RO && boot.mode === 'ok') S.settings = Object.assign({}, S.settings, patch);   // so a second change straight after does not write the first one back
     if (store && !RO && boot.mode === 'ok') store.setSettings(JSON.parse(JSON.stringify(Object.assign({}, S.settings, patch)))).catch(function () { /* still holds on this device */ });
   }
 
@@ -2914,6 +2946,7 @@
     add: addMenu,
     lang: function (el) { chooseLang(el.dataset.lang); },
     'sheet-close': closeSheet,
+    'sheet-back': sheetBack,
     reload: reloadPage,
     info: infoPop,
     'log-f': function (el) { ui.logf = el.dataset.v; render(); },
@@ -3032,18 +3065,27 @@
     },
     'share-copy': function () { try { navigator.clipboard.writeText(shareUrl()).then(function () { toast(T('share_copied')); }, function () { var e = $('f-shareurl'); if (e) e.select(); }); } catch (e) { var el = $('f-shareurl'); if (el) el.select(); } },
     'theme-mode': function (el) { themeSet({ mode: el.dataset.v }); },
-    'theme-pick': function (el) { themeSet(el.dataset.g === 'L' ? { l: el.dataset.v } : { d: el.dataset.v }); },
+    'theme-pick': function (el) {   /* a look of the other kind than the one on screen switches to it, so the tap always shows something */
+      var L = el.dataset.g === 'L', dark = document.documentElement.classList.contains('dark'), p = L ? { l: el.dataset.v } : { d: el.dataset.v };
+      if (L === dark) p.mode = L ? 'light' : 'dark';
+      themeSet(p);
+    },
     loa: function (el) { loaStart({ projectId: el.dataset.id || '' }); },
     'loa-stop': function () { if (loaCtl) loaCtl.abort(); }
   };
   document.addEventListener('click', function (ev) {
     var el = ev.target.closest ? ev.target.closest('[data-act],[data-go]') : null;
-    if (ev.target.id === 'overlay') return closeSheet();
+    if (ev.target.id === 'overlay') { if (sheetDirty()) return; return closeSheet(); }
     if (!el || el.disabled) return;
     if (el.dataset.go) return go(el.dataset.go);
     var fn = ACT[el.dataset.act];
     if (fn && RO && RO_STOP.indexOf(el.dataset.act) >= 0) { ev.preventDefault(); return toast(T('ro_toast'), true); }
-    if (fn) { ev.preventDefault(); fn(el); }
+    if (fn) {
+      ev.preventDefault();
+      var sb = $('sheet-body');
+      sheetBack.from = !$('overlay').hidden && sheetState && sb.contains(el) ? { o: sheetState, y: sb.scrollTop } : null;
+      try { fn(el); } finally { sheetBack.from = null; }
+    }
   });
   var RO_STOP = ['add', 'receive', 'pay', 'new-claim', 'new-bill', 'new-project', 'new-rem', 'receive-ret', 'rem-done', 'load-demo', 'clear-demo', 'loa', 'notif', 'undo-new', 'sheet-delete', 'new-tender', 'edit-tender', 'tender-won', 'tender-lost', 'tender-reopen', 'tender-later', 'new-group', 'group', 'g-share', 'g-code', 'g-costs', 'g-pick', 'g-del', 'edit-project', 'edit-party', 'open-party', 'backup-save'];
   document.addEventListener('keydown', function (ev) {
@@ -3060,7 +3102,13 @@
       CH.period = v; chSave(); render();
     } else if ((id === 'ch-from' || id === 'ch-to') && K.parseISO(v)) { CH[id === 'ch-from' ? 'from' : 'to'] = v; chSave(); render(); }
   });
-  document.addEventListener('input', function (ev) { if (ev.target.id === 'q') { ui.q = ev.target.value; $('ledger-list').innerHTML = ledgerList(); } if (ev.target.id === 'pq') { PF.q = ev.target.value; pfSync(); } if (ev.target.id === 'tqq') { TQ.q = ev.target.value; var w = ev.target.parentNode, xb = w.querySelector('.sclear'); if (TQ.q && !xb) { var b = document.createElement('button'); b.type = 'button'; b.className = 'sclear'; b.dataset.act = 'tq-clear'; b.setAttribute('aria-label', T('pf_clear')); b.innerHTML = ic('x'); w.appendChild(b); } if (!TQ.q && xb) w.removeChild(xb); var r = $('tq-res'); if (r) r.innerHTML = tenderResults(); } });
+  /* the ledger's search: with a long ledger the list is drawn again once typing pauses, not on every letter, so the keyboard keeps up */
+  function ledgerSoon() {
+    clearTimeout(ledgerSoon.t);
+    var draw = function () { var el = $('ledger-list'); if (el) el.innerHTML = ledgerList(); };
+    if (S.docs.length + S.pays.length < 400) draw(); else ledgerSoon.t = setTimeout(draw, 140);
+  }
+  document.addEventListener('input', function (ev) { if (ev.target.id === 'q') { ui.q = ev.target.value; ledgerSoon(); } if (ev.target.id === 'pq') { PF.q = ev.target.value; pfSync(); } if (ev.target.id === 'tqq') { TQ.q = ev.target.value; var w = ev.target.parentNode, xb = w.querySelector('.sclear'); if (TQ.q && !xb) { var b = document.createElement('button'); b.type = 'button'; b.className = 'sclear'; b.dataset.act = 'tq-clear'; b.setAttribute('aria-label', T('pf_clear')); b.innerHTML = ic('x'); w.appendChild(b); } if (!TQ.q && xb) w.removeChild(xb); var r = $('tq-res'); if (r) r.innerHTML = tenderResults(); } });
   document.addEventListener('change', function (ev) { var id = ev.target.id; if (id === 'pg' || id === 'pst') { PF[id === 'pg' ? 'g' : 'st'] = ev.target.value; ev.target.classList.toggle('on', !!ev.target.value); pfRedraw(); } });
   document.addEventListener('keydown', function (ev) { if ((ev.target.id === 'pq' || ev.target.id === 'tqq') && ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } });
   /* the search box stays put while the results under it change; the clear mark comes and goes with the words */
@@ -3070,7 +3118,76 @@
     if (xb && !PF.q) xb.parentNode.removeChild(xb);
     pfRedraw();
   }
-  window.addEventListener('hashchange', function () { closePop(); render(); window.scrollTo(0, 0); });
+  /* Going back (the back button, a swipe, the phone's own back) returns to the place on the list it was left at;
+     going forward to a new page starts at its top. Before, every page started at the top, so coming back from a
+     project meant scrolling down the list again. */
+  var navStack = [location.hash || '#'], navY = {};
+  window.addEventListener('hashchange', function () {
+    closePop();
+    var h = location.hash || '#', back = navStack.length > 1 && navStack[navStack.length - 2] === h;
+    if (back) navStack.pop(); else { navStack.push(h); if (navStack.length > 30) navStack.shift(); }
+    render();
+    var y = back ? (navY[h] || 0) : 0;
+    window.scrollTo(0, y);
+    if (back && y) requestAnimationFrame(function () { window.scrollTo(0, y); });   // after the page has its full height
+  });
+  window.addEventListener('scroll', function () { navY[location.hash || '#'] = window.pageYOffset || document.documentElement.scrollTop || 0; }, { passive: true });
+  /* ---------- finger gestures ----------
+     Pull a sheet down to close it: from its top line at any time, or from its content once that is scrolled to the top
+     (further down, a pull only scrolls back up). The sheet follows the finger and springs back after a short pull.
+     A sheet with something typed and not saved yet springs back instead of closing, so nothing typed is lost.
+     Swipe to the right to go back: to the sheet this one came from, or from a project's or supplier's page to the list.
+     A swipe that starts on something that scrolls sideways (tabs, a chart, a row of chips) is left to it, and on the
+     phone's own browser the left edge is left to the browser, which already goes back from there. */
+  (function () {
+    var g = null, sheet = $('sheet-form');
+    var STAND = !!(window.navigator && window.navigator.standalone) || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    function sideScroller(el) {
+      for (; el && el !== document.body; el = el.parentElement) {
+        if (el.scrollWidth > el.clientWidth + 2) { var ox = getComputedStyle(el).overflowX; if (ox === 'auto' || ox === 'scroll') return true; }
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.type === 'range') return true;
+      }
+      return false;
+    }
+    document.addEventListener('touchstart', function (ev) {
+      if (ev.touches.length !== 1) { if (g && g.pull) { sheet.classList.remove('dragging'); sheet.style.transform = ''; } g = null; return; }
+      var t = ev.touches[0], open = !$('overlay').hidden, inSheet = open && sheet.contains(ev.target), sb = $('sheet-body');
+      g = { x: t.clientX, y: t.clientY, t: Date.now(), dy: 0, pull: false, open: open,
+        canPull: inSheet && (ev.target.closest('.sheet-head') || sb.scrollTop <= 0),
+        canSwipe: !sideScroller(ev.target) && (STAND || t.clientX > 24) && !(open && !inSheet) };
+    }, { passive: true });
+    document.addEventListener('touchmove', function (ev) {
+      if (!g) return;
+      var t = ev.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+      if (!g.pull && g.canPull && dy > 8 && dy > Math.abs(dx) * 1.2 && ($('sheet-body').scrollTop <= 0 || ev.target.closest('.sheet-head'))) { g.pull = true; sheet.classList.add('dragging'); }
+      if (g.pull) {
+        ev.preventDefault();   // the sheet moves, not the page under it
+        g.dy = Math.max(0, dy); var hold = sheetDirty() ? 0.35 : 1;
+        sheet.style.transform = 'translateY(' + Math.round(g.dy * hold) + 'px)';
+      }
+    }, { passive: false });
+    document.addEventListener('touchend', function (ev) {
+      if (!g) return;
+      var d = g; g = null;
+      var t = ev.changedTouches[0], dx = t.clientX - d.x, dy = t.clientY - d.y, ms = Date.now() - d.t;
+      if (d.pull) {
+        sheet.classList.remove('dragging');
+        var fast = ms < 350 && d.dy > 50;
+        if ((d.dy > 120 || fast) && !sheetDirty()) {
+          sheet.style.transform = 'translateY(100%)';
+          var was = sheetState;
+          setTimeout(function () { if (sheetState === was) closeSheet(); sheet.style.transform = ''; }, 200);
+        } else sheet.style.transform = '';
+        return;
+      }
+      if (!d.canSwipe || dx < 70 || Math.abs(dy) > 45 || ms > 700 || Math.abs(dx) < Math.abs(dy) * 2) return;
+      if (d.open) { if (sheetBack.stack.length && !sheetDirty()) sheetBack(); return; }   // a swipe never throws away typing
+      var b = document.querySelector('#main .head.detail [data-act="nav"]');
+      if (b) b.click();
+    }, { passive: true });
+    document.addEventListener('touchcancel', function () { if (g && g.pull) { sheet.classList.remove('dragging'); sheet.style.transform = ''; } g = null; }, { passive: true });
+  })();
+
   /* the round add button steps aside while a list scrolls down, so it never sits on top of an amount or a row's button */
   var fabY = 0;
   window.addEventListener('scroll', function () {
@@ -3100,6 +3217,7 @@
       if (e.type === 'checkbox') e.checked = !!f.vals[id];
       else { e.value = f.vals[id]; e.dataset.auto = ''; if (lead.indexOf(id) >= 0) e.dispatchEvent(new Event('change', { bubbles: true })); }
     });
+    if (Object.keys(f.vals || {}).some(function (k) { return f.vals[k] !== '' && f.vals[k] != null && f.vals[k] !== false; })) sheetState.dirty = true;   // brought back after an update: still unsaved typing
   }
 
   /* ---------- start ---------- */
@@ -3111,8 +3229,11 @@
   }
   function onSettings(s) {
     S.settings = s || {};
-    if (!langLocal && LANGS.indexOf(S.settings.langPick) >= 0) setLang(S.settings.langPick, false);
-    if (!themeLocal && S.settings.theme && typeof S.settings.theme === 'object') { window.ACCT_THEME = S.settings.theme; if (window.applyTheme) window.applyTheme(); }
+    /* A phone that has no language or look of its own takes the company's once, and keeps it as its own from then on.
+       Before, it kept following whichever company was open, so the look changed by itself when another company opened
+       or when the same company was changed on another phone. */
+    if (!langLocal && LANGS.indexOf(S.settings.langPick) >= 0) { setLang(S.settings.langPick, false); langLocal = true; lsSet('acct.lang', S.settings.langPick); }
+    if (!themeLocal && S.settings.theme && typeof S.settings.theme === 'object') { window.ACCT_THEME = S.settings.theme; themeLocal = true; lsSet('acct.theme', JSON.stringify(S.settings.theme)); if (window.applyTheme) window.applyTheme(); }
     queueRender();
   }
   function onError(e) { boot.error = (e && e.code) || 'error'; if (boot.mode === 'loading') boot.mode = 'off'; queueRender(); }

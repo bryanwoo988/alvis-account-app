@@ -1,8 +1,13 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history.
    at = the moment the version was published (UTC); the app shows it on the phone's own clock. 1.0.0 and 1.1.0 came before this record and have a date only. */
-window.APP_VERSION = '1.15.0';
-window.APP_DATE = '2026-12-23T01:53Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.15.1';
+window.APP_DATE = '2026-12-23T10:38Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.15.1', date: '2026-12-23', at: '2026-12-23T10:38Z', short: {"zh": ["设定往下拉也能关，有返回键", "返回时回到原来的位置"], "en": ["Pull Settings down to close; a back arrow", "Back returns to where you were"], "ms": ["Tarik Tetapan ke bawah untuk tutup; butang kembali", "Kembali ke tempat tadi"]},
+    items: {
+    zh: ['设定和其他弹出的页面，往下拉就关；打了字还没存的，往下拉或按外面不会关掉。', '从设定里打开的下一层（类别、种类、通知、户口、group）左上有返回键，也可以往右滑回上一层，回到原来的位置。', 'project 和供应商页面可以往右滑回去；回到列表时停在原来的位置，不再跳回最上面。', '外观和语言不会因为换公司而自己改变；在暗色时点浅色的样子会直接换成浅色。', 'Ledger 搜索打字更顺；修了几个小问题。'],
+    en: ['Settings and other pop-ups close when pulled down; one with unsaved typing stays open when pulled or tapped outside.', 'Pages opened inside Settings (categories, types, notifications, account, group) have a back arrow, and a swipe to the right goes back too, to the same place.', 'A project or supplier page goes back with a swipe to the right; the list comes back where you were instead of the top.', 'The look and language no longer change by themselves when another company opens; tapping a light look while dark switches to it.', 'Typing in the Ledger search is smoother; a few small fixes.'],
+    ms: ['Tetapan dan tetingkap lain ditutup bila ditarik ke bawah; yang ada taipan belum disimpan kekal terbuka.', 'Halaman di dalam Tetapan (kategori, jenis, pemberitahuan, akaun, kumpulan) ada butang kembali, dan leret ke kanan juga kembali ke tempat yang sama.', 'Halaman projek atau pembekal kembali dengan leret ke kanan; senarai kembali ke tempat tadi, bukan ke atas.', 'Rupa dan bahasa tidak lagi berubah sendiri bila syarikat lain dibuka; memilih rupa cerah semasa gelap terus menukarnya.', 'Carian Lejar lebih lancar; beberapa pembaikan kecil.'] } },
   { v: '1.15.0', date: '2026-12-23', at: '2026-12-23T01:53Z', short: {"zh": ["更新时告诉你改了什么", "打开时有启动画面，不再黑屏"], "en": ["Shows what is new after an update", "A splash screen, no more black screen"], "ms": ["Tunjuk apa yang baharu", "Skrin pembuka, tiada lagi skrin hitam"]},
     items: {
     zh: ['用着的时候有新版本，会跳出来写改了什么，按「更新」就换新版；在后台自己更新的，下次打开跳一次「已经更新了」。', '打开 app 或换另一本账时是蓝色启动画面和 logo，不再有黑画面；登入了就显示这部手机上次用的公司名字。'],
