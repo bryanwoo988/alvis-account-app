@@ -1735,6 +1735,26 @@
     return '<div class="seg' + (cls ? ' ' + cls : '') + '">' + opts.map(function (o) { return '<button type="button" class="seg-b" data-act="' + act + '" data-v="' + o[0] + '" aria-pressed="' + (curVal === o[0]) + '">' + esc(o[1]) + '</button>'; }).join('') + '</div>';
   }
   function sumStrip(items) { return '<div class="sum-line">' + items.map(function (o) { return '<div><span>' + o[0] + '</span><b class="num' + (o[2] ? ' ' + o[2] : '') + '">' + o[1] + '</b></div>'; }).join('') + '</div>'; }
+  /* A long Ledger draws its newest rows first and the next ones as the list is scrolled near its end (Bryan, 23 Dec).
+     The totals and counts above it always cover every entry. How many rows are drawn is kept while the same list is on
+     screen, so a redraw after a save, or coming back from another page, draws as many as before and nothing jumps. */
+  var LEDGER_STEP = 150;
+  function ledgerRows(parts) {
+    var key = [ui.ledgerTab, ui.dir, ui.proj, ui.q.trim().toLowerCase()].join('|');
+    if (key !== ui.ledgerKey) { ui.ledgerKey = key; ui.ledgerN = 0; }
+    var n = Math.min(parts.length, Math.max(ui.ledgerN || 0, LEDGER_STEP));
+    ledgerRows.parts = parts; ledgerRows.n = n;
+    return '<div class="card"><div class="rows" id="ledger-rows">' + parts.slice(0, n).join('') + '</div></div>' + (n < parts.length ? '<div id="ledger-more" aria-hidden="true"></div>' : '');
+  }
+  function ledgerMore() {
+    var more = $('ledger-more'), box = $('ledger-rows'), parts = ledgerRows.parts || [];
+    if (!more || !box) return;
+    if (more.getBoundingClientRect().top > (window.innerHeight || 800) + 900) return;
+    var n = ledgerRows.n, add = parts.slice(n, n + LEDGER_STEP);
+    box.insertAdjacentHTML('beforeend', add.join(''));
+    ledgerRows.n = ui.ledgerN = n + add.length;
+    if (ledgerRows.n >= parts.length) more.remove();
+  }
   function ledgerList() {
     var q = ui.q.trim().toLowerCase();
     var inProj = function (o) { return ui.proj === 'all' || (ui.proj === '__co' ? !C.projById[o.projectId] : o.projectId === ui.proj); };
@@ -1750,13 +1770,13 @@
       var tin = 0, tout = 0; list.forEach(function (p) { if (p.dir === 'in') tin += K.num(p.amount); else tout += K.num(p.amount); });
       var x = sumStrip(seeCosts() ? [[h('in'), K.fmtNum(tin), 'pos'], [h('out'), K.fmtNum(tout), 'neg'], [h('diff'), K.fmtNum(tin - tout)]] : [[h('in'), K.fmtNum(tin), 'pos']]) + '<div class="count-line">' + h('n_entries', list.length) + '</div>';
       if (!list.length) return x + '<div class="card">' + emptyBox('swap', h('none_match')) + '</div>';
-      var rows = '', lastM = '';
+      var parts = [], lastM = '';
       list.forEach(function (p) {
-        var m = String(p.date || '').slice(0, 7);
-        if (m !== lastM) { lastM = m; rows += '<div class="month"><span>' + esc(m ? monthLong(m.slice(0, 4), Number(m.slice(5))) : '') + '</span></div>'; }
-        rows += payRow(p, { showProject: true });
+        var m = String(p.date || '').slice(0, 7), one = '';
+        if (m !== lastM) { lastM = m; one = '<div class="month"><span>' + esc(m ? monthLong(m.slice(0, 4), Number(m.slice(5))) : '') + '</span></div>'; }
+        parts.push(one + payRow(p, { showProject: true }));
       });
-      return x + '<div class="card"><div class="rows">' + rows + '</div></div>';
+      return x + ledgerRows(parts);
     }
     var type = ui.ledgerTab, docs = S.docs.filter(function (d) {
       if (d.type !== type || !inProj(d)) return false;
@@ -1767,7 +1787,7 @@
     var tot = 0, open = 0; docs.forEach(function (d) { tot += K.num(d.amount); open += C.docView[d.id].outstanding; });
     var y = sumStrip([[h('total'), K.fmtNum(tot)], [h(type === 'claim' ? 'st_not_got' : 'st_not_paid'), K.fmtNum(open), type === 'claim' ? 'pos' : 'neg']]) + '<div class="count-line">' + h('n_docs', docs.length) + '</div>';
     if (!docs.length) return y + '<div class="card">' + emptyBox('doc', h('none_match')) + '</div>';
-    return y + '<div class="card"><div class="rows">' + docs.map(function (d) { return docRow(d, { showProject: true }); }).join('') + '</div></div>';
+    return y + ledgerRows(docs.map(function (d) { return docRow(d, { showProject: true }); }));
   }
   function viewLedger() {
     var costs = seeCosts(), lt = (see('claims') || see('ret') || costs ? [['cash', T(costs ? 'lt_cash' : 'c_in')]] : []).concat(see('claims') ? [['claim', 'Claim']] : []).concat(costs ? [['bill', T('bills')]] : []).concat([['log', T('lt_log')]]);
@@ -3125,13 +3145,13 @@
   window.addEventListener('hashchange', function () {
     closePop();
     var h = location.hash || '#', back = navStack.length > 1 && navStack[navStack.length - 2] === h;
-    if (back) navStack.pop(); else { navStack.push(h); if (navStack.length > 30) navStack.shift(); }
+    if (back) navStack.pop(); else { navStack.push(h); if (navStack.length > 30) navStack.shift(); if (h === '#ledger') ui.ledgerN = 0; }   // a fresh visit to the Ledger starts with its newest rows
     render();
     var y = back ? (navY[h] || 0) : 0;
     window.scrollTo(0, y);
     if (back && y) requestAnimationFrame(function () { window.scrollTo(0, y); });   // after the page has its full height
   });
-  window.addEventListener('scroll', function () { navY[location.hash || '#'] = window.pageYOffset || document.documentElement.scrollTop || 0; }, { passive: true });
+  window.addEventListener('scroll', function () { navY[location.hash || '#'] = window.pageYOffset || document.documentElement.scrollTop || 0; if ($('ledger-more')) ledgerMore(); }, { passive: true });
   /* ---------- finger gestures ----------
      Pull a sheet down to close it: from its top line at any time, or from its content once that is scrolled to the top
      (further down, a pull only scrolls back up). The sheet follows the finger and springs back after a short pull.

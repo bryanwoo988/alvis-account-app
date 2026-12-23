@@ -1,8 +1,13 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history.
    at = the moment the version was published (UTC); the app shows it on the phone's own clock. 1.0.0 and 1.1.0 came before this record and have a date only. */
-window.APP_VERSION = '1.15.1';
-window.APP_DATE = '2026-12-23T10:38Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.15.2';
+window.APP_DATE = '2026-12-23T10:56Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.15.2', date: '2026-12-23', at: '2026-12-23T10:56Z', short: {"zh": ["Ledger 账多时打开更快"], "en": ["The Ledger opens faster with many entries"], "ms": ["Lejar dibuka lebih cepat bila banyak rekod"]},
+    items: {
+    zh: ['Ledger 先显示最近的账，往下滑会自己接着出来；总数、笔数和搜索还是算全部的账。'],
+    en: ['The Ledger shows the newest entries first and the rest appear as you scroll; totals, counts and search still cover every entry.'],
+    ms: ['Lejar menunjukkan rekod terbaharu dahulu dan selebihnya muncul bila ditatal; jumlah, bilangan dan carian masih merangkumi semua rekod.'] } },
   { v: '1.15.1', date: '2026-12-23', at: '2026-12-23T10:38Z', short: {"zh": ["设定往下拉也能关，有返回键", "返回时回到原来的位置"], "en": ["Pull Settings down to close; a back arrow", "Back returns to where you were"], "ms": ["Tarik Tetapan ke bawah untuk tutup; butang kembali", "Kembali ke tempat tadi"]},
     items: {
     zh: ['设定和其他弹出的页面，往下拉就关；打了字还没存的，往下拉或按外面不会关掉。', '从设定里打开的下一层（类别、种类、通知、户口、group）左上有返回键，也可以往右滑回上一层，回到原来的位置。', 'project 和供应商页面可以往右滑回去；回到列表时停在原来的位置，不再跳回最上面。', '外观和语言不会因为换公司而自己改变；在暗色时点浅色的样子会直接换成浅色。', 'Ledger 搜索打字更顺；修了几个小问题。'],
