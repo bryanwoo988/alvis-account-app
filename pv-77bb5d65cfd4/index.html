@@ -9,10 +9,14 @@
 <style>
 /* the splash: on screen from the first paint until the books are drawn, in the colours of the sign-in page, so a start never shows a black or empty screen */
 html.splashing, html.splashing body { background: #2f60e8; }
-#splash { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: #fff;
+#splash { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; text-align: center; color: #fff; --lc: -40px;
   background: #2f60e8; background: radial-gradient(120% 80% at 50% 28%, #5d8dff 0%, #2f60e8 48%, #173ab0 100%); transition: opacity .3s ease, visibility .3s;
   font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif; }
-#splash .sp-logo { width: 96px; height: 96px; border-radius: 27px; overflow: hidden; box-shadow: 0 18px 40px rgba(8, 20, 70, .38), 0 0 0 1.5px rgba(255, 255, 255, .28); }
+/* the logo sits exactly where the iPhone's launch picture (splash/) has it: 40 points above the middle of the screen.
+   On a Home Screen copy the page starts under the status bar, so the middle of the page is lower: about 24 points more. */
+#splash::before { content: ''; flex: none; height: calc(50% + var(--lc) - 48px); }
+@media (display-mode: standalone) { #splash { --lc: -64px; } }
+#splash .sp-logo { flex: none; width: 96px; height: 96px; border-radius: 27px; overflow: hidden; box-shadow: 0 18px 40px rgba(8, 20, 70, .37); }
 #splash .sp-logo svg { width: 100%; height: 100%; display: block; }
 #splash .sp-name { margin-top: 20px; font-size: 29px; font-weight: 800; letter-spacing: -.01em; line-height: 1.15; padding: 0 20px; }
 #splash .sp-sub { margin-top: 6px; font-size: 14.5px; font-weight: 600; opacity: .88; min-height: 1.3em; padding: 0 20px; }
@@ -90,9 +94,12 @@ html.splashing, html.splashing body { background: #2f60e8; }
 /* the splash speaks the language already chosen, before anything else paints */
 (function () {
   document.documentElement.className += ' splashing';
+  var tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', '#2f60e8');   /* the status bar is blue too while the splash is up */
   var N = { zh: ['做账 App', 'Project 的账，清清楚楚'], en: ['Accounting App', 'Project accounts, made clear'], ms: ['Aplikasi Akaun', 'Akaun projek yang jelas'] }, l = 'en';
   try { l = localStorage.getItem('acct.lang') || 'en'; } catch (e) { /* private mode */ }
-  var w = N[l] || N.en; document.getElementById('sp-name').textContent = w[0]; document.getElementById('sp-sub').textContent = w[1];
+  var w = N[l] || N.en, co = ''; try { co = localStorage.getItem('acct.spn') || ''; } catch (e) { /* private mode */ }
+  /* the company last open on this phone (kept only while someone is signed in), with the app's name under it; otherwise the app's name and its line */
+  document.getElementById('sp-name').textContent = co || w[0]; document.getElementById('sp-sub').textContent = co ? w[0] : w[1];
 })();
 </script>
 <div id="app">

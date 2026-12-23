@@ -480,6 +480,7 @@
   /* ---------- the splash (index.html): stays until the books are on screen, and comes back while another company opens ---------- */
   function hideSplash() {
     var el = $('splash'); document.documentElement.classList.remove('splashing');
+    if (typeof window.applyTheme === 'function') { try { window.applyTheme(); } catch (e) { /* the colour stays */ } }   // the status bar takes the app's colour again
     if (!el || el.classList.contains('away')) return;
     el.classList.add('away'); setTimeout(function () { if (el.classList.contains('away') && el.parentNode) el.parentNode.removeChild(el); }, 400);
   }
@@ -492,6 +493,7 @@
     }
     el.querySelector('.sp-name').textContent = name || T('app_name'); el.querySelector('.sp-sub').textContent = name ? T('app_name') : T('w_tag');
     el.classList.remove('away'); document.documentElement.classList.add('splashing');
+    var tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', '#2f60e8');
   }
   function render() {
     C = K.compute(S);
@@ -515,6 +517,8 @@
     $('fab').hidden = boot.mode !== 'ok';
     $('fab').classList.remove('away');
     hideSplash();
+    /* the splash next time shows this company's name: only for a company in the cloud with someone signed in, so a signed-out phone shows none */
+    if (boot.mode === 'ok') { var spn = store && store.cloud && CLD && CLD.user() ? appName() : ''; if (spn !== lsGet('acct.spn')) lsSet('acct.spn', spn || null); }
     if (UPD.ready) paintUpd();
     if (boot.mode === 'off') { main.innerHTML = banners(); return; }
     var a = document.activeElement;
@@ -2468,7 +2472,7 @@
      changelog's lines since that version, at most four. */
   function cmpV(a, b) { a = String(a || '0').split('.'); b = String(b || '0').split('.'); for (var i = 0; i < 3; i++) { var d = (+a[i] || 0) - (+b[i] || 0); if (d) return d; } return 0; }
   function notesSince(list, from) {
-    var out = []; (list || []).filter(function (r) { return r && cmpV(r.v, from) > 0; }).slice(0, 3).forEach(function (r) { ((r.items && (r.items[lang] || r.items.en)) || []).forEach(function (x) { out.push(x); }); });
+    var out = []; (list || []).filter(function (r) { return r && cmpV(r.v, from) > 0; }).slice(0, 3).forEach(function (r) { ((r.short && (r.short[lang] || r.short.en)) || (r.items && (r.items[lang] || r.items.en)) || [])   /* the short lines; the full ones stay in the version history */.forEach(function (x) { out.push(x); }); });
     return out.slice(0, 4);
   }
   function wnBody(ver, items, none) {
@@ -2918,7 +2922,7 @@
     a2hs: a2hsSheet, 'a2-tab': function (el) { A2.tab = el.dataset.v; a2Redraw(); }, 'a2-install': a2Install,
     'cl-sign-in': cloudSignIn,
     'push-toggle': pushToggle,
-    'cl-sign-out': function () { confirmSheet(T('cl_sign_out'), T('cl_sign_out_text'), T('cl_sign_out'), function () { return CLD.signOut(); }, T('cl_signed_out')); },
+    'cl-sign-out': function () { confirmSheet(T('cl_sign_out'), T('cl_sign_out_text'), T('cl_sign_out'), function () { lsSet('acct.spn', null); return CLD.signOut(); }, T('cl_signed_out')); },
     'cl-own': startOwnBooks,
     notifs: notifSheet, cats: function () { catOrder = false; catsSheet(); }, kinds: function () { catOrder = false; listSheet(LISTS.kinds); }, 'cat-order': function () { catOrder = !catOrder; listSheet(curList()); }, 'cat-add': catAdd, 'cat-up': function (el) { catMove(el.dataset.id, -1); }, 'cat-down': function (el) { catMove(el.dataset.id, 1); }, 'cat-toggle': function (el) { catToggle(el.dataset.id); }, 'cat-del': function (el) { catDelete(el.dataset.id); },
     'bk-add': bookNewSheet, 'bk-hide': bookTuck, 'bk-del': bookDelete, 'bk-tucked': function () { BK.tucked = !BK.tucked; var kept = keepFields(); accountSheet(); putFields(kept); },
