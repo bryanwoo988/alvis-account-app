@@ -1,8 +1,9 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history.
    at = the moment the version was published (UTC); the app shows it on the phone's own clock. 1.0.0 and 1.1.0 came before this record and have a date only. */
-window.APP_VERSION = '1.15.0';
+window.APP_VERSION = '1.15.1';
 window.APP_DATE = '2026-12-23T02:00Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.15.1', date: '2026-12-23', at: '2026-12-23T02:10Z', short: {"zh":["测试：更新说明"],"en":["Test: what changed"],"ms":["Ujian: apa yang berubah"]}, items: { zh: ['测试'], en: ['Test'], ms: ['Ujian'] } },
   { v: '1.15.0', date: '2026-12-23', at: '2026-12-23T02:00Z', short: {"zh": ["更新时告诉你改了什么", "打开时有启动画面，不再黑屏"], "en": ["Shows what is new after an update", "A splash screen, no more black screen"], "ms": ["Tunjuk apa yang baharu", "Skrin pembuka, tiada lagi skrin hitam"]},
     items: {
     zh: ['用着的时候有新版本，会跳出来写改了什么，按「更新」就换新版；在后台自己更新的，下次打开跳一次「已经更新了」。', '打开 app 或换另一本账时是蓝色启动画面和 logo，不再有黑画面；登入了就显示这部手机上次用的公司名字。'],
