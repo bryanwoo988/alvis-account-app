@@ -1,8 +1,12 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history.
    at = the moment the version was published (UTC); the app shows it on the phone's own clock. 1.0.0 and 1.1.0 came before this record and have a date only. */
-window.APP_VERSION = '1.13.0';
-window.APP_DATE = '2026-12-22T16:11Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.14.0';
+window.APP_DATE = '2026-12-23T00:22Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.14.0', date: '2026-12-23', at: '2026-12-23T00:22Z', items: {
+    zh: ['Project 页上面有搜索（名字、客户、金额），还可以按 Group 和状态筛选。', '按 Group 的名字就收起或打开，手机会记住。', 'Tender 有自己的切换：过了跟进日，切换上有红点；中了的和没中的收在下面。', 'Group 那一行只有分享和齿轮：分享可以发链接或只发邀请码；齿轮里先是来看的人和他们的开关。', '＋ 搬到底部选单旁边，不再盖住数字；几处挤着换行的字排好了。'],
+    en: ['Search the Projects page by name, client or amount, and filter by group and status.', 'Tap a group\'s name to fold or open it; the phone remembers.', 'Tenders have their own switch: a red dot when a follow-up day has passed; won and not won are folded below.', 'A group\'s line has just share and the gear: share the link or only the code; the gear opens the people and their switches first.', 'The + sits beside the menu and no longer covers figures; some crowded text is laid out better.'],
+    ms: ['Cari di halaman Projek mengikut nama, klien atau jumlah, dan tapis mengikut kumpulan dan status.', 'Ketik nama kumpulan untuk lipat atau buka; telefon mengingatinya.', 'Tender ada suisnya sendiri: titik merah apabila hari susulan sudah lepas; yang menang dan tidak menang dilipat di bawah.', 'Baris kumpulan hanya ada kongsi dan gear: kongsi pautan atau kod sahaja; gear membuka orang dan suis mereka dahulu.', 'Butang + kini di sebelah menu dan tidak menutup angka; beberapa teks yang sesak disusun semula.'] } },
   { v: '1.13.0', date: '2026-12-22', at: '2026-12-22T16:11Z', items: {
     zh: ['一个 Project 可以放进几个 Group：在 Project 里勾选它属于哪几个 Group。', 'Group 里每个来看的人有四个开关：Claim 和收款、Retention、成本和账单、赚多少。前两个默认开，后两个默认关。你的分成谁都看不到。还可以预览他看到的画面。', '完工时先还几 % 的 retention 可以自己填（以前只能勾一半），旧的 Project 照原来的算。', 'Supplier / Contractor / 其他这些种类也可以自己加、改名、排顺序；用过的只能关掉。', '「加进日历」修好了，而且可以选手机日历或 Google 日历。'],
     en: ['A project can be in several groups: tick the groups it belongs to in the project.', 'Each person invited to a group has four switches: claims and money received, retention, costs and bills, profit. The first two start on, the last two off. Nobody sees your share. You can also preview what they see.', 'The share of retention paid back at completion can be any percentage (it was half or nothing). Older projects work out as before.', 'Supplier, contractor and the other kinds can be added, renamed and put in order; a kind that has been used can only be switched off.', 'Add to calendar works again, with a choice of the phone\'s calendar or Google Calendar.'],

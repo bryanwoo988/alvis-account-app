@@ -28,8 +28,11 @@
     if (s === undefined) s = I18N.zh[key];
     if (s === undefined) return key;
     for (var i = 1; i < arguments.length; i++) s = s.split('{' + (i - 1) + '}').join(String(arguments[i]));
-    return s;
+    return lang === 'en' ? one(s) : s;
   }
+  /* English counts: "1 days" reads wrong, so a lone 1 takes the singular (Chinese and Malay have no plural) */
+  var ONE = { days: 'day', months: 'month', weeks: 'week', minutes: 'minute', hours: 'hour', records: 'record', entries: 'entry', claims: 'claim', bills: 'bill', projects: 'project', companies: 'company', things: 'thing', people: 'person', groups: 'group', tenders: 'tender', types: 'type', categories: 'category', items: 'item' };
+  function one(s) { return s.indexOf('1 ') < 0 ? s : s.replace(/(^|[^\d.,])1 (days|months|weeks|minutes|hours|records|entries|claims|bills|projects|companies|things|people|groups|tenders|types|categories|items)\b/g, function (m, a, w) { return a + '1 ' + ONE[w]; }); }
   function h() { return esc(T.apply(null, arguments)); }
   function setLang(l, remember) {
     if (LANGS.indexOf(l) < 0) return;
@@ -63,7 +66,7 @@
     var x = (location.hash || '').replace(/^#/, '');
     if (/^p-/.test(x)) return { name: 'project', id: x.slice(2) };
     if (/^v-/.test(x)) return { name: 'party', id: x.slice(2) };
-    if (['projects', 'ledger', 'parties', 'retention', 'reminders'].indexOf(x) >= 0) return { name: x };
+    if (['projects', 'ledger', 'parties', 'retention', 'reminders', 'tenders'].indexOf(x) >= 0) return { name: x };
     return { name: 'overview' };
   }
   function go(x) { if (location.hash === '#' + x) render(); else location.hash = x; }
@@ -122,6 +125,7 @@
     swap: '<path d="M7 4v16"/><path d="m4 7 3-3 3 3"/><path d="M17 20V4"/><path d="m14 17 3 3 3-3"/>',
     pie: '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.6A9 9 0 0 1 20.4 9H15z"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
+    x: '<path d="M6 6l12 12M18 6 6 18"/>',
     bars: '<path d="M5 19V10"/><path d="M12 19V5"/><path d="M19 19v-6"/>',
     sheet: '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M4 10h16M4 15h16M10 4v16"/>',
     dl: '<path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/>',
@@ -483,7 +487,7 @@
     $('brand-name').textContent = appName();
     if (!inClaude) document.title = (S.settings && S.settings.company) || T('app_name');
     Array.prototype.forEach.call(document.querySelectorAll('.nav-btn'), function (b) {
-      var on = b.dataset.go === r.name || ((r.name === 'project' || r.name === 'retention' || r.name === 'reminders') && b.dataset.go === 'projects') || (r.name === 'party' && b.dataset.go === 'parties');
+      var on = b.dataset.go === r.name || ((r.name === 'project' || r.name === 'retention' || r.name === 'reminders' || r.name === 'tenders') && b.dataset.go === 'projects') || (r.name === 'party' && b.dataset.go === 'parties');
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     var main = $('main');
@@ -505,6 +509,7 @@
     else if (r.name === 'parties') html += viewParties();
     else if (r.name === 'retention') html += viewRetention();
     else if (r.name === 'reminders') html += viewReminders();
+    else if (r.name === 'tenders') html += RO ? viewProjects() : viewTenders();
     else html += viewOverview();
     main.innerHTML = html;
     if (pendingForm && boot.mode === 'ok' && (!pendingCloud || (store && store.cloud && (!pendingBook || store.bookId === pendingBook)))) { var pf = pendingForm; pendingForm = null; restoreForm(pf); }
@@ -536,7 +541,7 @@
   function langSeg() {
     return '<div class="seg">' + LANGS.map(function (l) { return '<button type="button" class="seg-b" data-act="lang" data-lang="' + l + '" aria-pressed="' + (l === lang) + '">' + esc(I18N[l].lang_name) + '</button>'; }).join('') + '</div>';
   }
-  function sec(title, n, btn, ik) { return '<div class="card-head"><h2>' + esc(title) + (n ? ' <span class="count">' + n + '</span>' : '') + (ik ? ' ' + info(ik) : '') + '</h2>' + (btn || '') + '</div>'; }
+  function sec(title, n, btn, ik) { return '<div class="card-head"><h2><span class="ht">' + esc(title) + '</span>' + (ik ? info(ik) : '') + (n ? '<span class="count">' + n + '</span>' : '') + '</h2>' + (btn || '') + '</div>'; }
   /* ---------- a small "i" beside a word: tap it and a small window says what the word means ----------
      The words are i_<key>_t (the name, written out in full when it is an abbreviation) and i_<key> (one or two plain
      sentences; a line break starts a new line, used for the worked example). */
@@ -1201,12 +1206,11 @@
     var g = groups().filter(function (x) { return x.id === gid; })[0]; if (!g) return closeSheet();
     var own = ownBook(), code = groupCodeOf(gid), ppl = groupPeople(gid), x = '';
     x += '<div class="set-c"><div class="set-r set-in" id="w-f-gname"><label class="set-l" for="f-gname">' + h('g_name') + '</label><input id="f-gname" type="text" maxlength="40" value="' + esc(g.name) + '" autocomplete="off"></div></div>';
-    x += '<section class="set-g"><h3 class="set-h">' + h('g_projects_h') + '</h3>' + (S.projects.length ? '<div class="set-c">' + S.projects.slice().sort(projSort).map(function (p) {
+    var px = '<section class="set-g"><h3 class="set-h">' + h('g_projects_h') + '</h3>' + (S.projects.length ? '<div class="set-c">' + S.projects.slice().sort(projSort).map(function (p) {
       var on = inGroup(p, gid), also = projGroups(p).filter(function (x) { return x !== gid; }), other = also.length ? T(on ? 'g_also' : 'g_in_other', groupNames(also)) : (p.client || '');
       return '<button type="button" class="set-r tap gpick" role="switch" aria-checked="' + on + '" data-act="g-pick" data-id="' + esc(p.id) + '" data-g="' + esc(gid) + '"><span class="gck">' + ic('check') + '</span><span class="set-t"><b>' + esc(p.name) + '</b>' + (other ? '<span class="d">' + esc(other) + '</span>' : '') + '</span></button>';
     }).join('') + '</div>' : '<p class="set-n">' + h('g_no_projects') + '</p>') + '</section>';
     if (CLD) {
-      x += '<div class="menu pv-m"><button type="button" class="btn block" data-act="pv-start" data-id="' + esc(gid) + '" style="justify-content:center">' + ic('lock') + h('pv_btn') + '</button></div>';
       x += '<section class="set-g"><h3 class="set-h">' + h('g_invite_h') + '</h3>';
       if (!own) x += '<p class="set-n">' + h('g_need_signin') + '</p><div class="menu"><button type="button" class="btn block" data-act="account" style="justify-content:center">' + h('cl_account') + '</button></div>';
       else if (own.v2 === false) x += '<p class="set-n warn">' + h('g_not_open') + '</p>';
@@ -1223,7 +1227,9 @@
         }).join('') + '<p class="set-n">' + h('g_sw_note') + '</p>' : '<p class="set-n">' + h('cl_no_viewers') + '</p>');
       }
       x += '</section>';
+      x += '<div class="menu pv-m"><button type="button" class="btn block" data-act="pv-start" data-id="' + esc(gid) + '" style="justify-content:center">' + ic('lock') + h('pv_btn') + '</button></div>';
     }
+    x += px;   /* who is invited and what each sees come first, then the projects in the group */
     x += '<div class="menu"><button type="button" class="btn danger block" data-act="g-del" data-id="' + esc(gid) + '" style="justify-content:center">' + h('g_del') + '</button></div>';
     var rename = function () { var nm = val('f-gname'); if (nm && nm !== g.name) setGroups(groups().map(function (o) { return o.id === gid ? { id: o.id, name: nm.slice(0, 40) } : o; })); };
     openSheet({ type: 'group', ctx: gid, title: g.name, submitLabel: T('done'), body: x,
@@ -1277,6 +1283,21 @@
     var p; try { p = navigator.share({ text: text, url: url }); } catch (e) { p = Promise.reject(e); }
     Promise.resolve(p).catch(function (e) { if (!e || e.name !== 'AbortError') plain(); });   // AbortError: they closed the menu
     return true;
+  }
+  /* the share mark on a group: one small sheet with the code, to send as a link that fills it in, or as the code alone */
+  function gShareSheet(gid) {
+    var c = groupCodeOf(gid), name = groupName(gid); if (!c) return groupSheet(gid);
+    var x = '<div class="gshare"><span class="gshare-k">' + h('cl_code') + '</span><b class="codebox num">' + esc(c) + '</b><span class="gshare-d">' + h('cl_code_d') + '</span></div>' +
+      '<div class="gshare-b"><button type="button" class="btn primary block" data-act="cl-share" data-id="' + esc(gid) + '">' + ic('share') + h('cl_share') + '</button>' +
+      '<button type="button" class="btn block" data-act="cl-share-code" data-id="' + esc(gid) + '">' + ic('qr') + h('g_share_code') + '</button></div>';
+    openSheet({ type: 'gshare', ctx: gid, title: name, body: x });
+  }
+  function gShareCode(gid) {
+    var b = ownBook(), c = groupCodeOf(gid); if (!b || !c) return;
+    var text = T('g_code_text', b.name || appName(), c);
+    if (typeof navigator.share !== 'function') return copyText(c, 'share_copied');
+    var p; try { p = navigator.share({ text: text }); } catch (e) { p = Promise.reject(e); }
+    Promise.resolve(p).catch(function (e) { if (!e || e.name !== 'AbortError') copyText(c, 'share_copied'); });
   }
   function groupRefresh() { if (sheetState && sheetState.type === 'group') { var kept = keepFields(); groupSheet(sheetState.ctx); if (sheetState && sheetState.type === 'group') putFields(kept); } }
   function groupDelete(gid) {
@@ -1398,13 +1419,17 @@
   /* Projects and Retention share one screen: the same heading, and two switches under it */
   function projHead(tab) {
     if (tab === 'reminders') return head(T('nav_projects'), '', '<button class="btn primary" data-act="new-rem">' + h('rem_new_plus') + '</button>');
+    if (tab === 'tenders') return head(T('nav_projects'), '', '<button class="btn primary" data-act="new-tender">' + h('tq_new_plus') + '</button>');
     return head(T('nav_projects'), '', '<button class="icon-btn" data-act="loa" aria-label="' + h('loa_btn') + '">' + ic('scan') + '</button><button class="btn primary" data-act="new-project">' + h('new_project_plus') + '</button>');
   }
   function projTabs(cur) {
     var due = C.retDue > 0 || C.retSoon > 0;
     var b = function (to, label, extra) { return '<button type="button" class="seg-b" data-act="nav" data-to="' + to + '" aria-pressed="' + (cur === to) + '">' + esc(label) + (extra || '') + '</button>'; };
-    return '<div class="seg wide ptabs">' + b('projects', T('nav_projects'), '<span class="cnt">' + S.projects.length + '</span>') + (!see('ret') ? '' : b('retention', 'Retention', due ? '<i class="pip ret" title="' + h(C.retDue > 0 ? 'tab_ret_due' : 'tab_ret_soon') + '"></i>' : '')) +
-      (RO ? '' : b('reminders', T('rem_tab'), remDue().length ? '<i class="pip ret"></i>' : (S.rems.length ? '<span class="cnt">' + S.rems.length + '</span>' : ''))) + '</div>';
+    var four = !RO, cnt = function (n) { return four || !n ? '' : '<span class="cnt">' + n + '</span>'; };   /* four switches: no counts, only the dots, so the words fit on a small phone */
+    var tqLate = RO ? 0 : tendersOpen().filter(function (t) { return K.parseISO(t.date) && tenderDays(t) >= 0; }).length;
+    var tq = RO ? '' : b('tenders', 'Tender', tqLate ? '<i class="pip late" title="' + h('tq_line_late', tqLate) + '"></i>' : '');
+    return '<div class="seg wide ptabs' + (four ? ' four' : '') + '">' + b('projects', T('nav_projects'), RO ? '<span class="cnt">' + S.projects.length + '</span>' : '') + tq + (!see('ret') ? '' : b('retention', 'Retention', due ? '<i class="pip ret" title="' + h(C.retDue > 0 ? 'tab_ret_due' : 'tab_ret_soon') + '"></i>' : '')) +
+      (RO ? '' : b('reminders', T('rem_tab'), remDue().length ? '<i class="pip ret"></i>' : cnt(S.rems.length))) + '</div>';
   }
   function projSort(a, b) {
     var o = { active: 0, done: 1, settled: 2 }, d = o[C.stats[a.id].status] - o[C.stats[b.id].status];
@@ -1416,34 +1441,86 @@
     var cl = see('claims'), pf = RO ? roProfit(p) : s.profit, ks = [];
     if (seeCosts()) ks.push(kv('k_cost', s.cost), kv('k_owe', s.payable, s.payable > 0.004 ? 'neg' : ''));
     if (pf !== null) ks.push(kv('k_profit', pf, pf >= 0 ? 'pos' : 'neg'));   // an invited person: only with profit switched on
-    return '<div class="card pcard" role="button" tabindex="0" data-act="open-project" data-id="' + esc(p.id) + '"><div class="top"><div class="name">' + esc(p.name) + (sub ? '<div class="client">' + sub + '</div>' : '') + '</div>' + projStatusChip(s.status) + '</div>' +
+    return '<div class="card pcard" role="button" tabindex="0" data-act="open-project" data-id="' + esc(p.id) + '"><div class="name">' + esc(p.name) + '</div><div class="client">' + projStatusChip(s.status) + (sub ? '<span>' + sub + '</span>' : '') + '</div>' +
       (cl ? '<div class="pc-mid"><div><span class="pc-pct num">' + s.claimedPct.toFixed(0) + '<small>%</small></span><span class="pc-cap">' + h('lg_claimed') + '</span></div><div class="pc-con"><span>' + h('lg_contract_sum') + '</span><b class="num">' + money(s.contract) + '</b></div></div>' +
       progress(s) + '<div class="bar-legend"><span><i class="key got"></i>' + h('lg_got') + ' <b>' + K.fmtNum(s.received) + '</b></span><span><i class="key wait"></i>' + h('lg_wait') + ' <b>' + K.fmtNum(Math.max(0, s.claimed - (s.received - s.otherIn))) + '</b></span></div>'
         : '<div class="pc-mid"><div class="pc-con"><span>' + h('lg_contract_sum') + '</span><b class="num">' + money(s.contract) + '</b></div></div>') +
       (ks.length ? '<div class="kv' + (ks.length === 3 ? ' three' : '') + '">' + ks.join('') + '</div>' : '') + '</div>';
   }
+  /* ---------- the Projects page: search, filters, and groups that fold ----------
+     Search looks at a project's name, client and contract amount, and a tender's name, client and amount.
+     The filters are a group (or "no group") and a status. A group, and "no group", fold to their heading;
+     what is folded is kept on this phone. While a search or a filter is on, everything that matches shows. */
+  var PF = { q: '', g: '', st: '' }, FOLD = {};
+  try { FOLD = JSON.parse(localStorage.getItem('acct.fold') || '{}') || {}; } catch (e) { FOLD = {}; }
+  function foldKey(id) { return ((store && store.bookId) || '') + '|' + id; }
+  function folded(id) { return !!FOLD[foldKey(id)]; }
+  function pfOn() { return !!(PF.q.trim() || PF.g || PF.st); }
+  function digits(v) { return String(v == null ? '' : v).replace(/[^\d.]/g, ''); }
+  function qHit(q, name, client, amount) {
+    if (!q) return true;
+    var t = (String(name || '') + ' ' + String(client || '')).toLowerCase();
+    if (t.indexOf(q) >= 0) return true;
+    var d = q.replace(/[,\s]/g, ''); if (!/^\d+(\.\d*)?$/.test(d)) return false;
+    var n = K.num(amount); if (!(n > 0)) return false;
+    return String(n).indexOf(d) >= 0 || n.toFixed(2).indexOf(d) >= 0;
+  }
+  function pfBar(gs) {
+    var nGroups = gs.length;
+    var x = '<div class="filters pfilters"><div class="search">' + ic('search') + '<input id="pq" type="search" enterkeyhint="search" autocomplete="off" placeholder="' + h('pf_ph') + '" value="' + esc(PF.q) + '" aria-label="' + h('search') + '">' +
+      (PF.q ? '<button type="button" class="sclear" data-act="pf-clear-q" aria-label="' + h('pf_clear') + '">' + ic('x') + '</button>' : '') + '</div>';
+    var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (cur === v ? ' selected' : '') + '>' + esc(label) + '</option>'; };
+    x += '<div class="filters-2 pf2">';
+    if (nGroups) x += '<select id="pg" class="' + (PF.g ? 'on' : '') + '" aria-label="Group">' + opt('', T('pf_all_groups'), PF.g) + gs.map(function (g) { return opt(g.id, g.name, PF.g); }).join('') + opt('_none', T('g_none'), PF.g) + '</select>';
+    x += '<select id="pst" class="' + (PF.st ? 'on' : '') + '" aria-label="' + h('pf_status') + '">' + opt('', T('pf_all_status'), PF.st) + opt('active', T('ps_active'), PF.st) + opt('done', T('ps_done'), PF.st) + opt('settled', T('ps_settled'), PF.st) + '</select>';
+    return x + '</div></div>';
+  }
   function viewProjects() {
-    var x = projHead(), gs = RO ? [] : groups(), list = S.projects.slice().sort(projSort), grid = function (l) { return '<div class="pgrid">' + l.map(projCard).join('') + '</div>'; };
-    if (RO) return list.length ? x + projTabs('projects') + grid(list) : x + '<div class="card">' + emptyBox('lock', h('ro_empty')) + '</div>';
-    if (!list.length && !gs.length) return x + (S.quotes.length || S.rems.length ? projTabs('projects') : '') + tenderCard() + '<div class="card">' + emptyBox('proj', h('no_project_hint')) + '</div>';
-    x += projTabs('projects') + tenderCard();
-    if (!gs.length) x += grid(list);
-    else {
-      var own = ownBook();
-      gs.forEach(function (g) {
-        var l = list.filter(function (p) { return inGroup(p, g.id); }), nv = groupPeople(g.id).length;
-        x += '<div class="gsec" role="button" tabindex="0" data-act="group" data-id="' + esc(g.id) + '"><span class="gsec-i">' + ic('users') + '</span><b>' + esc(g.name) + '</b><span class="cnt">' + l.length + '</span>' + (own && own.v2 === true ? '<button type="button" class="gsec-s" data-act="g-share" data-id="' + esc(g.id) + '" aria-label="' + h('g_share') + '" title="' + h('g_share') + '"' + (cloudBusy ? ' disabled' : '') + '>' + ic('share') + '</button>' : '') + '<span class="gsec-r">' + (nv ? h('g_people_n', nv) : (own ? h('g_invite') : h('g_open'))) + ic('chev') + '</span></div>' +
-          (l.length ? grid(l) : '<p class="gsec-none">' + h('g_empty') + '</p>');
-      });
-      var rest = list.filter(function (p) { return !projGroups(p).length; });
-      if (rest.length) x += '<div class="gsec plain"><b>' + h('g_none') + '</b>' + info('group') + '<span class="cnt">' + rest.length + '</span></div>' + grid(rest);
+    var x = projHead(), gs = RO ? [] : groups();
+    if (PF.g && PF.g !== '_none' && !gs.some(function (g) { return g.id === PF.g; })) PF.g = '';
+    if (RO) {
+      if (!S.projects.length) return x + '<div class="card">' + emptyBox('lock', h('ro_empty')) + '</div>';
+      return x + projTabs('projects') + (S.projects.length > 1 ? pfBar([]) : '') + '<div id="p-res">' + projResults() + '</div>';
     }
+    if (!S.projects.length && !gs.length) return x + projTabs('projects') + '<div class="card">' + emptyBox('proj', h('no_project_hint')) + '</div>';
+    x += projTabs('projects') + (S.projects.length + S.quotes.length > 1 ? pfBar(gs) : '') + '<div id="p-res">' + projResults() + '</div>';
     if (CLD || gs.length) x += gs.length ? '<div class="gadd"><button type="button" class="btn small ghost" data-act="new-group">' + ic('plus') + h('g_new') + '</button></div>'
       : '<div class="card slim" role="button" tabindex="0" data-act="new-group"><span class="dot acc">' + ic('users') + '</span><span class="main"><span class="t">Group</span><span class="s">' + h('g_hint') + '</span></span><span class="btn small">' + h('g_new_plus') + '</span></div>';
     var co = C.company;
     if (co.paid > 0 || co.billed > 0) x += '<div class="card">' + sec(T('company_cost_long')) + '<div class="card-body"><div class="kv"><div><div class="k">' + h('paid') + '</div><div class="v">' + money(co.paid) + '</div></div><div><div class="k">' + h('not_paid') + '</div><div class="v">' + money(co.payable) + '</div></div></div></div></div>';
     return x;
   }
+  function projResults() {
+    var gs = RO ? [] : groups(), on = pfOn(), q = PF.q.trim().toLowerCase();
+    var list = S.projects.slice().sort(projSort).filter(function (p) {
+      if (PF.st && C.stats[p.id].status !== PF.st) return false;
+      if (PF.g === '_none' && projGroups(p).length) return false;
+      if (PF.g && PF.g !== '_none' && !inGroup(p, PF.g)) return false;
+      return qHit(q, p.name, p.client, p.contract);
+    });
+    var grid = function (l) { return '<div class="pgrid">' + l.map(projCard).join('') + '</div>'; };
+    var x = '', shown = list.length;
+    if (!RO && !PF.g && !PF.st && on) { var tq = tenderCard(q, on); if (tq) { x += tq; shown += 1; } }   /* a search also finds tenders */
+    if (RO || !gs.length) { if (list.length) x += grid(list); }
+    else {
+      var own = ownBook();
+      var head = function (id, name, n, extra, plain) {
+        var f = !on && folded(id);
+        return '<div class="gsec' + (plain ? ' plain' : '') + (f ? ' folded' : '') + '" role="button" tabindex="0" data-act="g-fold" data-id="' + esc(id) + '" aria-expanded="' + !f + '"><span class="gsec-f">' + ic('chev') + '</span>' + (plain ? '' : '<span class="gsec-i">' + ic('users') + '</span>') + '<b>' + esc(name) + '</b>' + extra + '<span class="cnt">' + n + '</span>' + (plain ? '' : '<span class="gsec-sp"></span>' + (own && own.v2 === true ? '<button type="button" class="gsec-s" data-act="g-share" data-id="' + esc(id) + '" aria-label="' + h('g_share') + '" title="' + h('g_share') + '"' + (cloudBusy ? ' disabled' : '') + '>' + ic('share') + '</button>' : '') + '<button type="button" class="gsec-s gsec-m" data-act="group" data-id="' + esc(id) + '" aria-label="' + h('g_manage', name) + '" title="' + h('g_manage', name) + '">' + ic('gear') + '</button>') + '</div>';
+      };
+      gs.forEach(function (g) {
+        if (PF.g === '_none' || (PF.g && PF.g !== g.id)) return;
+        var l = list.filter(function (p) { return inGroup(p, g.id); });
+        if (on && !l.length) return;
+        x += head(g.id, g.name, l.length, '') + (!on && folded(g.id) ? '' : (l.length ? grid(l) : '<p class="gsec-none">' + h('g_empty') + '</p>'));
+      });
+      var rest = list.filter(function (p) { return !projGroups(p).length; });
+      if (rest.length && (!PF.g || PF.g === '_none')) x += head('_none', T('g_none'), rest.length, info('group'), true) + (!on && folded('_none') ? '' : grid(rest));
+    }
+    if (on && !shown) x += '<div class="card pf-none">' + emptyBox('search', h('pf_none'), '<button type="button" class="btn small" data-act="pf-clear">' + h('pf_clear_all') + '</button>') + '</div>';
+    return x;
+  }
+  function pfRedraw() { var r = $('p-res'); if (r) r.innerHTML = projResults(); else queueRender(); }
 
   /* ---------- tenders ----------
      A job that was priced and sent, and is not a project yet. It counts in no total. It has a day to ask the client
@@ -1458,11 +1535,31 @@
     var open = tenderOpen(t), d = open && K.parseISO(t.date) ? tenderDays(t) : null;
     var chip = !open ? '<span class="chip ' + (t.status === 'won' ? 'in' : '') + '">' + h('tq_s_' + t.status) + '</span>' : d === null ? '' : '<span class="chip ' + (d >= 0 ? 'out' : (d >= -3 ? 'ret' : '')) + '">' + esc(T('tq_ask', fdate(t.date)) + ' · ' + tenderWhen(d)) + '</span>';
     var sub = [t.client || '', t.sentDate ? T('tq_sent_on', fdate(t.sentDate)) : ''].filter(Boolean).join(' · ');
-    return '<div ' + rowAttrs('edit-tender', t.id) + '><span class="dot ' + (open ? 'acc' : (t.status === 'won' ? 'in' : '')) + '">' + ic(t.status === 'won' ? 'check' : 'flag') + '</span><span class="main"><span class="t">' + esc(t.name) + '</span>' + (sub ? '<span class="s">' + esc(sub) + '</span>' : '') + '<span class="chips">' + chip + ' ' + undoChip(t) + '</span></span>' +
-      '<span class="amt">' + (K.num(t.amount) > 0 ? '<b>' + money(t.amount) + '</b>' : '') + (d !== null && d >= 0 ? '<button class="btn small acc" data-act="tender-later" data-id="' + esc(t.id) + '">' + h('tq_later') + '</button>' : '') + '</span></div>';
+    return '<div ' + rowAttrs('edit-tender', t.id) + '><span class="dot ' + (open ? 'acc' : (t.status === 'won' ? 'in' : '')) + '">' + ic(t.status === 'won' ? 'check' : 'flag') + '</span><span class="main"><span class="tl"><span class="t">' + esc(t.name) + '</span>' + (K.num(t.amount) > 0 ? '<b class="ta num">' + money(t.amount) + '</b>' : '') + '</span>' + (sub ? '<span class="s">' + esc(sub) + '</span>' : '') +
+      '<span class="chips">' + chip + ' ' + undoChip(t) + (d !== null && d >= 0 ? '<button class="btn small acc" data-act="tender-later" data-id="' + esc(t.id) + '">' + h('tq_later') + '</button>' : '') + '</span></span></div>';
   }
-  function tenderCard() {
+  /* the tenders on their own switch: open ones first (the day to ask has passed at the top), then won, then not won, folded */
+  var TQ = { q: '' };
+  function viewTenders() {
+    var x = projHead('tenders') + projTabs('tenders');
+    if (!S.quotes.length) return x + '<div class="card">' + emptyBox('flag', h('tq_hint'), '<button type="button" class="btn small" data-act="new-tender">' + h('tq_new_plus') + '</button>') + '</div>';
+    if (S.quotes.length > 1) x += '<div class="filters pfilters"><div class="search">' + ic('search') + '<input id="tqq" type="search" enterkeyhint="search" autocomplete="off" placeholder="' + h('pf_ph') + '" value="' + esc(TQ.q) + '" aria-label="' + h('search') + '">' + (TQ.q ? '<button type="button" class="sclear" data-act="tq-clear" aria-label="' + h('pf_clear') + '">' + ic('x') + '</button>' : '') + '</div></div>';
+    return x + '<div id="tq-res">' + tenderResults() + '</div>';
+  }
+  function tenderResults() {
+    var q = TQ.q.trim().toLowerCase(), hit = function (t) { return qHit(q, t.name, t.client, t.amount); };
+    var open = tendersOpen().filter(hit), won = S.quotes.filter(function (t) { return t.status === 'won' && hit(t); }), lost = S.quotes.filter(function (t) { return t.status === 'lost' && hit(t); });
+    var by = function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); }; won.sort(by); lost.sort(by);
+    var x = '<div class="card tq">' + sec(T('tq_h_open'), open.length, '', 'tender') + (open.length ? '<div class="rows">' + open.map(tenderRow).join('') + '</div>' : '<p class="tq-none">' + h(q ? 'pf_none' : 'tq_none_open') + '</p>') + '</div>';
+    var part = function (key, l, k) { if (!l.length) return ''; var f = q ? false : !ui[k]; return '<div class="gsec plain' + (f ? ' folded' : '') + '" role="button" tabindex="0" data-act="tq-fold" data-k="' + k + '" aria-expanded="' + !f + '"><span class="gsec-f">' + ic('chev') + '</span><b>' + h(key) + '</b><span class="cnt">' + l.length + '</span></div>' + (f ? '' : '<div class="card tq"><div class="rows old">' + l.map(tenderRow).join('') + '</div></div>'); };
+    return x + part('tq_s_won', won, 'tWonOpen') + part('tq_s_lost', lost, 'tLostOpen');
+  }
+  function tenderCard(q, on) {
     if (RO) return '';
+    if (on) {   /* searching: only the tenders that match, open and earlier ones together, or nothing */
+      var hit = S.quotes.filter(function (t) { return qHit(q, t.name, t.client, t.amount); });
+      return hit.length ? '<div class="card tq">' + sec('Tender', hit.length, '', 'tender') + '<div class="rows">' + hit.map(tenderRow).join('') + '</div></div>' : '';
+    }
     if (!S.quotes.length) return '<div class="card slim" role="button" tabindex="0" data-act="new-tender"><span class="dot acc">' + ic('flag') + '</span><span class="main"><span class="t">Tender</span><span class="s">' + h('tq_hint') + '</span></span><span class="btn small">' + h('tq_new_plus') + '</span></div>';
     var open = tendersOpen(), old = S.quotes.filter(function (t) { return !tenderOpen(t); }).sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
     var show = ui.tAll ? open : open.slice(0, 3);
@@ -2765,13 +2862,19 @@
     /* the share mark on a group, on the Projects page: straight to the phone's share menu. A group with no code yet gets one first */
     'g-share': function (el) {
       var gid = el.dataset.id, own = ownBook(); if (!own || own.v2 !== true) return groupSheet(gid);
-      if (groupCodeOf(gid)) return groupShare(gid);
+      if (groupCodeOf(gid)) return gShareSheet(gid);
       if (cloudBusy) return;
-      busy('code', CLD.groupCode(gid)).then(function (code) { queueRender(); if (!groupShare(gid, code, true)) groupSheet(gid); }, function (e) { if (/permission/.test((e && e.code) || '')) toast(T('g_not_open'), true, 6000); else cloudFail(e); });
+      busy('code', CLD.groupCode(gid)).then(function () { queueRender(); gShareSheet(gid); }, function (e) { if (/permission/.test((e && e.code) || '')) toast(T('g_not_open'), true, 6000); else cloudFail(e); });
     },
+    'cl-share-code': function (el) { gShareCode(el.dataset.id); },
     'cl-newcode': function (el) { var gid = el.dataset.id; confirmSheet(T('cl_new_code'), T('cl_new_code_text'), T('cl_new_code'), function () { return CLD.groupCode(gid, true).then(function () { setTimeout(function () { groupSheet(gid); }, 50); }, function (e) { cloudFail(e); throw e; }); }, T('cl_new_code_done')); },
     'cl-remove': function (el) { var id = el.dataset.id, gid = el.dataset.g; confirmSheet(T('cl_remove'), T('cl_remove_text'), T('cl_remove'), function () { return CLD.drop(CLD.user().uid, id, gid).then(function () { setTimeout(function () { groupSheet(gid); }, 50); }, function (e) { cloudFail(e); throw e; }); }, T('cl_removed')); },
     group: function (el) { groupSheet(el.dataset.id); },
+    'tq-fold': function (el) { var k = el.dataset.k; ui[k] = !ui[k]; var r = $('tq-res'); if (r) r.innerHTML = tenderResults(); },
+    'tq-clear': function () { TQ.q = ''; var i = $('tqq'); if (i) { i.value = ''; i.focus(); var xb = i.parentNode.querySelector('.sclear'); if (xb) xb.parentNode.removeChild(xb); } var r = $('tq-res'); if (r) r.innerHTML = tenderResults(); },
+    'g-fold': function (el) { if (pfOn()) return; var k = foldKey(el.dataset.id); if (FOLD[k]) delete FOLD[k]; else FOLD[k] = 1; try { localStorage.setItem('acct.fold', JSON.stringify(FOLD)); } catch (e) { /* private mode */ } pfRedraw(); },
+    'pf-clear-q': function () { PF.q = ''; var i = $('pq'); if (i) { i.value = ''; i.focus(); } pfSync(); },
+    'pf-clear': function () { PF.q = ''; PF.g = ''; PF.st = ''; queueRender(); },
     'new-group': groupNewSheet,
     'g-code': function (el) { var gid = el.dataset.id; busy('code', CLD.groupCode(gid)).then(function () { groupRefresh(); }, function (e) { if (/permission/.test((e && e.code) || '')) toast(T('g_not_open'), true, 6000); else cloudFail(e); }); },
     'g-sw': function (el) {
@@ -2883,7 +2986,16 @@
       CH.period = v; chSave(); render();
     } else if ((id === 'ch-from' || id === 'ch-to') && K.parseISO(v)) { CH[id === 'ch-from' ? 'from' : 'to'] = v; chSave(); render(); }
   });
-  document.addEventListener('input', function (ev) { if (ev.target.id === 'q') { ui.q = ev.target.value; $('ledger-list').innerHTML = ledgerList(); } });
+  document.addEventListener('input', function (ev) { if (ev.target.id === 'q') { ui.q = ev.target.value; $('ledger-list').innerHTML = ledgerList(); } if (ev.target.id === 'pq') { PF.q = ev.target.value; pfSync(); } if (ev.target.id === 'tqq') { TQ.q = ev.target.value; var w = ev.target.parentNode, xb = w.querySelector('.sclear'); if (TQ.q && !xb) { var b = document.createElement('button'); b.type = 'button'; b.className = 'sclear'; b.dataset.act = 'tq-clear'; b.setAttribute('aria-label', T('pf_clear')); b.innerHTML = ic('x'); w.appendChild(b); } if (!TQ.q && xb) w.removeChild(xb); var r = $('tq-res'); if (r) r.innerHTML = tenderResults(); } });
+  document.addEventListener('change', function (ev) { var id = ev.target.id; if (id === 'pg' || id === 'pst') { PF[id === 'pg' ? 'g' : 'st'] = ev.target.value; ev.target.classList.toggle('on', !!ev.target.value); pfRedraw(); } });
+  document.addEventListener('keydown', function (ev) { if ((ev.target.id === 'pq' || ev.target.id === 'tqq') && ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } });
+  /* the search box stays put while the results under it change; the clear mark comes and goes with the words */
+  function pfSync() {
+    var box = $('pq'), wrap = box && box.parentNode, xb = wrap && wrap.querySelector('.sclear');
+    if (wrap && PF.q && !xb) { var b = document.createElement('button'); b.type = 'button'; b.className = 'sclear'; b.dataset.act = 'pf-clear-q'; b.setAttribute('aria-label', T('pf_clear')); b.innerHTML = ic('x'); wrap.appendChild(b); }
+    if (xb && !PF.q) xb.parentNode.removeChild(xb);
+    pfRedraw();
+  }
   window.addEventListener('hashchange', function () { closePop(); render(); window.scrollTo(0, 0); });
   /* the round add button steps aside while a list scrolls down, so it never sits on top of an amount or a row's button */
   var fabY = 0;
