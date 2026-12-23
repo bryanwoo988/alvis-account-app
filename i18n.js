@@ -555,7 +555,7 @@
     m_rem_d: ['提醒自己去收账，可以每个月或每三个月重复', 'Remind yourself to collect payment. It can repeat every month or every 3 months.', 'Ingatkan diri untuk mengutip bayaran. Boleh berulang setiap bulan atau setiap 3 bulan.'],
     e_rem_title: ['请写要提醒什么', 'Write what to remember', 'Tulis perkara untuk diingat'],
     del_rem: ['删除这个提醒', 'Delete this reminder', 'Padam peringatan ini'],
-    fo_changes: ['有 {0} 笔账被修改或删除', 'Entries edited or deleted: {0}', 'Entri diubah atau dipadam: {0}'],
+    fo_changes: ['有 {0} 笔账被修改或删除', '{0} entries edited or deleted', '{0} entri diubah atau dipadam'],
     fo_changes_sub: ['过了十分钟之后改的。按一下看修改记录。', 'Changed after the ten minutes. Tap to see the history.', 'Diubah selepas sepuluh minit. Tekan untuk melihat sejarah.'],
     b_view: ['查看', 'View', 'Lihat'],
     set_g_notify: ['通知', 'Notifications', 'Pemberitahuan'],

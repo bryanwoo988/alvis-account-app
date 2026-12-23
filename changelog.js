@@ -1,8 +1,12 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history.
    at = the moment the version was published (UTC); the app shows it on the phone's own clock. 1.0.0 and 1.1.0 came before this record and have a date only. */
-window.APP_VERSION = '1.14.0';
-window.APP_DATE = '2026-12-23T00:22Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.14.1';
+window.APP_DATE = '2026-12-23T01:13Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.14.1', date: '2026-12-23', at: '2026-12-23T01:13Z', items: {
+    zh: ['手机上的＋回到底部选单上面，浮着不动，滑动时一直都在；底部选单恢复原来的长度。', 'Project 卡片上的大数目不再断成两行。'],
+    en: ['On a phone the + floats just above the bottom menu again and stays put while you scroll; the menu is back to its full width.', 'Large figures on a project card no longer break across two lines, and "1 entry edited or deleted" reads on one line.'],
+    ms: ['Pada telefon, butang + terapung semula di atas menu bawah dan kekal di tempatnya semasa menatal; menu kembali ke lebar penuh.', 'Angka besar pada kad projek tidak lagi terpecah dua baris.'] } },
   { v: '1.14.0', date: '2026-12-23', at: '2026-12-23T00:22Z', items: {
     zh: ['Project 页上面有搜索（名字、客户、金额），还可以按 Group 和状态筛选。', '按 Group 的名字就收起或打开，手机会记住。', 'Tender 有自己的切换：过了跟进日，切换上有红点；中了的和没中的收在下面。', 'Group 那一行只有分享和齿轮：分享可以发链接或只发邀请码；齿轮里先是来看的人和他们的开关。', '＋ 搬到底部选单旁边，不再盖住数字；几处挤着换行的字排好了。'],
     en: ['Search the Projects page by name, client or amount, and filter by group and status.', 'Tap a group\'s name to fold or open it; the phone remembers.', 'Tenders have their own switch: a red dot when a follow-up day has passed; won and not won are folded below.', 'A group\'s line has just share and the gear: share the link or only the code; the gear opens the people and their switches first.', 'The + sits beside the menu and no longer covers figures; some crowded text is laid out better.'],
