@@ -953,7 +953,9 @@ main > .gsec, #p-res > .gsec { margin-top: 18px; }
 .sheet-body > .cf-lines { margin-top: 12px; }
 .cf-lines { display: flex; flex-direction: column; }
 .cf-line { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; color: var(--ink-2); }
-.cf-line label, .cf-line > span:first-child { flex: 1; min-width: 0; font-weight: 600; color: var(--ink-2); }
+.cf-line > span:first-child { flex: 1; min-width: 0; font-weight: 600; color: var(--ink-2); }
+.cf-line .cf-ll { display: flex; align-items: center; gap: 6px; }
+.cf-line label { font-weight: 600; color: var(--ink-2); }
 .cf-line .cf-minus { color: var(--out); font-weight: 800; }
 .cf-line input { width: 9.5em; min-height: 36px; border: 0; background: transparent; text-align: right; font-size: 15px; font-weight: 800; color: var(--out); font-variant-numeric: tabular-nums; padding: 4px 2px; border-radius: 8px; }
 .cf-line input:focus { outline: 2px solid var(--accent); background: var(--surface-2); }
