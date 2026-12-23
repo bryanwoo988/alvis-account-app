@@ -1,0 +1,7 @@
+<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0;background:#888">
+<script>
+var q=new URLSearchParams(location.search);
+if(q.get('theme')) localStorage.setItem('acct.theme', JSON.stringify({mode:q.get('theme'),l:'classic',d:'midnight'}));
+if(q.get('lang')) localStorage.setItem('acct.lang', q.get('lang'));
+document.write('<iframe style="border:0;width:'+(q.get('w')||360)+'px;height:820px;background:#fff" src="'+(q.get('src')||'sim.html?big=1')+'"></iframe>');
+</script>
