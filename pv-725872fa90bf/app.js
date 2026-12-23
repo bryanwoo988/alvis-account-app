@@ -1425,10 +1425,11 @@
   function projTabs(cur) {
     var due = C.retDue > 0 || C.retSoon > 0;
     var b = function (to, label, extra) { return '<button type="button" class="seg-b" data-act="nav" data-to="' + to + '" aria-pressed="' + (cur === to) + '">' + esc(label) + (extra || '') + '</button>'; };
-    var tqOpen = RO ? [] : tendersOpen(), tqLate = tqOpen.filter(function (t) { return K.parseISO(t.date) && tenderDays(t) >= 0; }).length;
-    var tq = RO ? '' : b('tenders', 'Tender', tqLate ? '<i class="pip late" title="' + h('tq_line_late', tqLate) + '"></i>' : (tqOpen.length ? '<span class="cnt">' + tqOpen.length + '</span>' : ''));
-    return '<div class="seg wide ptabs' + (tq ? ' four' : '') + '">' + b('projects', T('nav_projects'), '<span class="cnt">' + S.projects.length + '</span>') + tq + (!see('ret') ? '' : b('retention', 'Retention', due ? '<i class="pip ret" title="' + h(C.retDue > 0 ? 'tab_ret_due' : 'tab_ret_soon') + '"></i>' : '')) +
-      (RO ? '' : b('reminders', T('rem_tab'), remDue().length ? '<i class="pip ret"></i>' : (S.rems.length ? '<span class="cnt">' + S.rems.length + '</span>' : ''))) + '</div>';
+    var four = !RO, cnt = function (n) { return four || !n ? '' : '<span class="cnt">' + n + '</span>'; };   /* four switches: no counts, only the dots, so the words fit on a small phone */
+    var tqLate = RO ? 0 : tendersOpen().filter(function (t) { return K.parseISO(t.date) && tenderDays(t) >= 0; }).length;
+    var tq = RO ? '' : b('tenders', 'Tender', tqLate ? '<i class="pip late" title="' + h('tq_line_late', tqLate) + '"></i>' : '');
+    return '<div class="seg wide ptabs' + (four ? ' four' : '') + '">' + b('projects', T('nav_projects'), RO ? '<span class="cnt">' + S.projects.length + '</span>' : '') + tq + (!see('ret') ? '' : b('retention', 'Retention', due ? '<i class="pip ret" title="' + h(C.retDue > 0 ? 'tab_ret_due' : 'tab_ret_soon') + '"></i>' : '')) +
+      (RO ? '' : b('reminders', T('rem_tab'), remDue().length ? '<i class="pip ret"></i>' : cnt(S.rems.length))) + '</div>';
   }
   function projSort(a, b) {
     var o = { active: 0, done: 1, settled: 2 }, d = o[C.stats[a.id].status] - o[C.stats[b.id].status];
