@@ -42,7 +42,7 @@
     if (s === 'ppgs') { click('.gsec-m[data-id="' + (q.get('gid') || 'gA') + '"]'); await sleep(600); var gb2 = d.getElementById('sheet-body'); if (gb2) gb2.scrollTop = +(q.get('sy') || 0); }
     if (s === 'pt') { W.location.hash = 'tenders'; await sleep(500); }
     if (s === 'ptw') { W.location.hash = 'tenders'; await sleep(500); click('[data-act="tq-fold"][data-k="tWonOpen"]'); await sleep(300); var sc2 = d.getElementById('tq-res'); if (sc2) W.scrollTo(0, sc2.getBoundingClientRect().top + W.pageYOffset + 600); await sleep(300); }
-    if (s === 'wnu') { W.APP_VERSION = '1.13.0'; W.__acct.updTest({ v: '1.14.1', list: W.CHANGELOG }); await sleep(1800); }
+    if (s === 'wnu') { W.APP_VERSION = '1.14.1'; W.__acct.updTest({ v: '1.15.0', list: W.CHANGELOG }); await sleep(1800); }
     if (s === 'wnd') { await sleep(1800); }
     if (s === 'spl') { W.__acct.splash(); await sleep(500); }
     if (s === 'spb') { W.__acct.splash(q.get('bn') || 'ABC Renovation Sdn Bhd'); await sleep(500); }
