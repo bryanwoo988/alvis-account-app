@@ -1,8 +1,13 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history.
    at = the moment the version was published (UTC); the app shows it on the phone's own clock. 1.0.0 and 1.1.0 came before this record and have a date only. */
-window.APP_VERSION = '1.16.0';
-window.APP_DATE = '2026-12-23T14:20Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.16.1';
+window.APP_DATE = '2026-12-23T14:30Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.16.1', date: '2026-12-23', at: '2026-12-23T14:30Z', short: {"zh": ["「还要收」的数目算对了"], "en": ["The amount still to receive adds up"], "ms": ["Baki belum diterima dikira dengan betul"]},
+    items: {
+    zh: ['「已完工 · 还要收」的数目改成合约金额（或比较多的 claim 总数）减掉已经收到的钱，收多了的 claim 不会再多算。'],
+    en: ['"Work done · to receive" is now the contract sum (or the claims, if higher) less what has come in, so an overpaid claim is no longer counted twice.'],
+    ms: ['"Siap · belum diterima" kini jumlah kontrak (atau claim, jika lebih tinggi) tolak yang sudah diterima, jadi claim yang terlebih bayar tidak dikira dua kali.'] } },
   { v: '1.16.0', date: '2026-12-23', at: '2026-12-23T14:20Z', short: {"zh": ["账单和 claim 填几天内要付", "Project 状态写清楚还要收多少"], "en": ["Bills and claims take days to pay", "Project status says what is left to receive"], "ms": ["Bil dan claim guna bilangan hari", "Status projek tunjuk baki belum diterima"]},
     items: {
     zh: ['账单和 claim 不再选「几时要付」的日期，改成填几天内要付，下面会显示是哪一天。天数从 supplier 或 project 的资料带进来，每张可以改；以前存的日期不变。', 'Project 完工后的状态写「已完工 · 还要收 46,000」，还没 claim 的钱也算进去；只剩 supplier 没付时写「还要付 supplier」。完工日期还没到的算进行中。'],

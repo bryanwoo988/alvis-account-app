@@ -229,7 +229,9 @@
       /* After the work is done: what is still to come in counts the part of the contract not claimed yet as well as claims
          not paid and retention held; settled means nothing is left to come in and nothing is owed to suppliers.
          A completion date still ahead means the work is in progress. */
-      s.toReceive = r2(Math.max(0, s.receivable) + Math.max(0, s.retOutstanding) + s.unclaimed);
+      /* still to come in = the contract sum (or the claims, when variations take them higher) less what came in for it,
+         claim payments and retention alike; other income is not part of it. So received + still to receive = that sum. */
+      s.toReceive = r2(Math.max(0, Math.max(s.contract, s.claimed) - (s.received - s.otherIn)));
       var settled = (s.claims > 0 || s.contract > 0) && s.toReceive <= 0.004 && s.payable <= 0.004;
       s.status = !parseISO(p.cpcDate) || p.cpcDate > today ? 'active' : (settled ? 'settled' : 'done');
       if (s.retHeld > 0) retention.push({ project: p, schedule: s.schedule });
