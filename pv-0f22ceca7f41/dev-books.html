@@ -42,13 +42,14 @@
     if (s === 'ppgs') { click('.gsec-m[data-id="' + (q.get('gid') || 'gA') + '"]'); await sleep(600); var gb2 = d.getElementById('sheet-body'); if (gb2) gb2.scrollTop = +(q.get('sy') || 0); }
     if (s === 'pt') { W.location.hash = 'tenders'; await sleep(500); }
     if (s === 'ptw') { W.location.hash = 'tenders'; await sleep(500); click('[data-act="tq-fold"][data-k="tWonOpen"]'); await sleep(300); var sc2 = d.getElementById('tq-res'); if (sc2) W.scrollTo(0, sc2.getBoundingClientRect().top + W.pageYOffset + 600); await sleep(300); }
-    if (s === 'pplo') { click('[data-act="tq-line"]'); await sleep(400); }
     if (s === 'ppy') { var g1 = d.querySelector('#p-res .gsec'); if (g1) { W.scrollTo(0, g1.getBoundingClientRect().top + W.pageYOffset - 70); await sleep(400); } }
     if (/^pp/.test(s) && sy) { W.scrollTo(0, sy); await sleep(400); }
     if (s === 'projects' || s === 'gsheet') { W.location.hash = 'projects'; await sleep(400); }
     if (s === 'gsheet') { click('#main .gsec b'); await sleep(500); var gb = d.getElementById('sheet-body'); if (gb) gb.scrollTop = 99999; var gs = d.querySelector('.sheet'); if (gs) gs.scrollTop = 99999; }
     var over = d.documentElement.scrollWidth - d.documentElement.clientWidth, sheet = d.getElementById('sheet-body'), so = sheet ? sheet.scrollWidth - sheet.clientWidth : 0;
-    cap.textContent = raw + ' wider by ' + over + '/' + so + ' app ' + (W.APP_VERSION || '?'); res.push(over > 0 || so > 0 ? 1 : 0);
+    var room = '', tb = d.querySelectorAll('.ptabs .seg-b');
+    if (tb.length) { var mn = 999; tb.forEach(function (bt) { var rg = d.createRange(); rg.selectNodeContents(bt); var cs = W.getComputedStyle(bt); var inner = bt.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); mn = Math.min(mn, Math.round(inner - rg.getBoundingClientRect().width)); }); room = ' room ' + mn; }
+    cap.textContent = raw + ' wider by ' + over + '/' + so + room + ' app ' + (W.APP_VERSION || '?'); res.push(over > 0 || so > 0 ? 1 : 0);
   }
   out.textContent = 'ALL ' + steps.length + ' FRAMES READY too wide ' + res.reduce(function (a, b) { return a + b; }, 0);
 })();

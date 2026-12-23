@@ -1426,7 +1426,7 @@
     var due = C.retDue > 0 || C.retSoon > 0;
     var b = function (to, label, extra) { return '<button type="button" class="seg-b" data-act="nav" data-to="' + to + '" aria-pressed="' + (cur === to) + '">' + esc(label) + (extra || '') + '</button>'; };
     var tqOpen = RO ? [] : tendersOpen(), tqLate = tqOpen.filter(function (t) { return K.parseISO(t.date) && tenderDays(t) >= 0; }).length;
-    var tq = RO || TQM !== 'tab' ? '' : b('tenders', 'Tender', tqLate ? '<i class="pip late" title="' + h('tq_line_late', tqLate) + '"></i>' : (tqOpen.length ? '<span class="cnt">' + tqOpen.length + '</span>' : ''));
+    var tq = RO ? '' : b('tenders', 'Tender', tqLate ? '<i class="pip late" title="' + h('tq_line_late', tqLate) + '"></i>' : (tqOpen.length ? '<span class="cnt">' + tqOpen.length + '</span>' : ''));
     return '<div class="seg wide ptabs' + (tq ? ' four' : '') + '">' + b('projects', T('nav_projects'), '<span class="cnt">' + S.projects.length + '</span>') + tq + (!see('ret') ? '' : b('retention', 'Retention', due ? '<i class="pip ret" title="' + h(C.retDue > 0 ? 'tab_ret_due' : 'tab_ret_soon') + '"></i>' : '')) +
       (RO ? '' : b('reminders', T('rem_tab'), remDue().length ? '<i class="pip ret"></i>' : (S.rems.length ? '<span class="cnt">' + S.rems.length + '</span>' : ''))) + '</div>';
   }
@@ -1450,8 +1450,7 @@
      Search looks at a project's name, client and contract amount, and a tender's name, client and amount.
      The filters are a group (or "no group") and a status. A group, and "no group", fold to their heading;
      what is folded is kept on this phone. While a search or a filter is on, everything that matches shows. */
-  var PF = { q: '', g: '', st: '' }, FOLD = {}, TQM = 'tab';   /* TQM: where the tenders are, 'tab' (their own switch) or 'line' (one line at the top of the projects) */
-  try { var tqm0 = localStorage.getItem('acct.tqmode'); if (tqm0 === 'line' || tqm0 === 'tab') TQM = tqm0; } catch (e) { /* private mode */ }
+  var PF = { q: '', g: '', st: '' }, FOLD = {};
   try { FOLD = JSON.parse(localStorage.getItem('acct.fold') || '{}') || {}; } catch (e) { FOLD = {}; }
   function foldKey(id) { return ((store && store.bookId) || '') + '|' + id; }
   function folded(id) { return !!FOLD[foldKey(id)]; }
@@ -1482,7 +1481,7 @@
       if (!S.projects.length) return x + '<div class="card">' + emptyBox('lock', h('ro_empty')) + '</div>';
       return x + projTabs('projects') + (S.projects.length > 1 ? pfBar([]) : '') + '<div id="p-res">' + projResults() + '</div>';
     }
-    if (!S.projects.length && !gs.length) return x + (S.quotes.length || S.rems.length || TQM === 'tab' ? projTabs('projects') : '') + (TQM === 'tab' ? '' : tenderCard()) + '<div class="card">' + emptyBox('proj', h('no_project_hint')) + '</div>';
+    if (!S.projects.length && !gs.length) return x + projTabs('projects') + '<div class="card">' + emptyBox('proj', h('no_project_hint')) + '</div>';
     x += projTabs('projects') + (S.projects.length + S.quotes.length > 1 ? pfBar(gs) : '') + '<div id="p-res">' + projResults() + '</div>';
     if (CLD || gs.length) x += gs.length ? '<div class="gadd"><button type="button" class="btn small ghost" data-act="new-group">' + ic('plus') + h('g_new') + '</button></div>'
       : '<div class="card slim" role="button" tabindex="0" data-act="new-group"><span class="dot acc">' + ic('users') + '</span><span class="main"><span class="t">Group</span><span class="s">' + h('g_hint') + '</span></span><span class="btn small">' + h('g_new_plus') + '</span></div>';
@@ -1500,7 +1499,7 @@
     });
     var grid = function (l) { return '<div class="pgrid">' + l.map(projCard).join('') + '</div>'; };
     var x = '', shown = list.length;
-    if (!RO && !PF.g && !PF.st && (TQM === 'line' || on)) { var tq = on ? tenderCard(q, on) : tenderLine(); if (tq) { x += tq; if (on) shown += 1; } }
+    if (!RO && !PF.g && !PF.st && on) { var tq = tenderCard(q, on); if (tq) { x += tq; shown += 1; } }   /* a search also finds tenders */
     if (RO || !gs.length) { if (list.length) x += grid(list); }
     else {
       var own = ownBook();
@@ -1538,15 +1537,7 @@
     return '<div ' + rowAttrs('edit-tender', t.id) + '><span class="dot ' + (open ? 'acc' : (t.status === 'won' ? 'in' : '')) + '">' + ic(t.status === 'won' ? 'check' : 'flag') + '</span><span class="main"><span class="tl"><span class="t">' + esc(t.name) + '</span>' + (K.num(t.amount) > 0 ? '<b class="ta num">' + money(t.amount) + '</b>' : '') + '</span>' + (sub ? '<span class="s">' + esc(sub) + '</span>' : '') +
       '<span class="chips">' + chip + ' ' + undoChip(t) + (d !== null && d >= 0 ? '<button class="btn small acc" data-act="tender-later" data-id="' + esc(t.id) + '">' + h('tq_later') + '</button>' : '') + '</span></span></div>';
   }
-  /* B: the tenders as one line at the top of the projects; a tap opens the full list in place */
-  function tenderLine() {
-    if (!S.quotes.length) return tenderCard();
-    if (ui.tqOpen) { var c = tenderCard(); return c.replace('<button class="link" data-act="new-tender">', '<button class="link" data-act="tq-line">' + h('tq_fold') + '</button><button class="link" data-act="new-tender">'); }
-    var open = tendersOpen(), late = open.filter(function (t) { return K.parseISO(t.date) && tenderDays(t) >= 0; }).length;
-    return '<div class="card slim tqline" role="button" tabindex="0" data-act="tq-line" aria-expanded="false"><span class="dot acc">' + ic('flag') + '</span><span class="main"><span class="t">Tender</span><span class="s">' + h('tq_line_sub', open.length) + '</span></span>' +
-      (late ? '<span class="chip out">' + h('tq_line_late', late) + '</span>' : '') + '<span class="tqline-c">' + ic('chev') + '</span></div>';
-  }
-  /* A: the tenders on their own switch: open ones first (the day to ask has passed at the top), then won, then not won, folded */
+  /* the tenders on their own switch: open ones first (the day to ask has passed at the top), then won, then not won, folded */
   var TQ = { q: '' };
   function viewTenders() {
     var x = projHead('tenders') + projTabs('tenders');
@@ -2878,7 +2869,6 @@
     'cl-newcode': function (el) { var gid = el.dataset.id; confirmSheet(T('cl_new_code'), T('cl_new_code_text'), T('cl_new_code'), function () { return CLD.groupCode(gid, true).then(function () { setTimeout(function () { groupSheet(gid); }, 50); }, function (e) { cloudFail(e); throw e; }); }, T('cl_new_code_done')); },
     'cl-remove': function (el) { var id = el.dataset.id, gid = el.dataset.g; confirmSheet(T('cl_remove'), T('cl_remove_text'), T('cl_remove'), function () { return CLD.drop(CLD.user().uid, id, gid).then(function () { setTimeout(function () { groupSheet(gid); }, 50); }, function (e) { cloudFail(e); throw e; }); }, T('cl_removed')); },
     group: function (el) { groupSheet(el.dataset.id); },
-    'tq-line': function () { ui.tqOpen = !ui.tqOpen; pfRedraw(); },
     'tq-fold': function (el) { var k = el.dataset.k; ui[k] = !ui[k]; var r = $('tq-res'); if (r) r.innerHTML = tenderResults(); },
     'tq-clear': function () { TQ.q = ''; var i = $('tqq'); if (i) { i.value = ''; i.focus(); var xb = i.parentNode.querySelector('.sclear'); if (xb) xb.parentNode.removeChild(xb); } var r = $('tq-res'); if (r) r.innerHTML = tenderResults(); },
     'g-fold': function (el) { if (pfOn()) return; var k = foldKey(el.dataset.id); if (FOLD[k]) delete FOLD[k]; else FOLD[k] = 1; try { localStorage.setItem('acct.fold', JSON.stringify(FOLD)); } catch (e) { /* private mode */ } pfRedraw(); },
