@@ -12,7 +12,7 @@
   await sleep(+q.get('wait') || 6000);
   var res = [];
   for (var i = 0; i < steps.length; i++) {
-    var raw = steps[i], lg = raw.indexOf(':') > 0 ? raw.split(':')[0] : '', s = lg ? raw.split(':')[1] : raw; if (lg) localStorage.setItem('acct.lang', lg);
+    var raw = steps[i], lg = raw.indexOf(':') > 0 ? raw.split(':')[0] : '', s = lg ? raw.split(':')[1] : raw; if (lg) localStorage.setItem('acct.lang', lg); if (s !== 'wnd') localStorage.removeItem('acct.seenv');
     var box = document.createElement('div'); box.className = 'f'; var f = document.createElement('iframe'); f.width = w; f.height = h; box.appendChild(f); var cap = document.createElement('div'); box.appendChild(cap); document.getElementById('row').appendChild(box);
     var book = s === 'second' || s === 'second-account' || s === 'project' ? B2 : s === 'viewer' ? J : /^gamma/.test(s) ? uid + '~gamma002' : uid;
     await new Promise(function (r) { f.onload = r; f.src = './?sb=' + encodeURIComponent(book) + (q.get('gcode') ? '&gcode=' + encodeURIComponent(q.get('gcode')) : '') + (q.get('noname') ? '&noname=1' : '') + (q.get('sw') ? '&sw=' + q.get('sw') : '') + (q.get('many') ? '&many=1' : '') + (q.get('tq') ? '&tq=1' : '') + (q.get('fab') ? '&fab=' + q.get('fab') : '') + (s === 'wnd' ? '&seenv=1.13.0' : '') + (q.get('fold') !== null ? '&fold=' + encodeURIComponent(q.get('fold')) : '') + (q.get('dropwait') ? '&dropwait=' + q.get('dropwait') : '') + (s === 'stuck' ? '&stuck=1' : '') + '&t=' + Date.now() + '#overview'; });
