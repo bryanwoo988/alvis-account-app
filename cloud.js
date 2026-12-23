@@ -308,8 +308,11 @@
       live.forEach(function (p) { seen[p.id] = 1; var want = safeProject(p); if (!vp[p.id] || !same(vp[p.id], want)) { b.set(ref.collection('vp').doc(p.id), want); n++; } });
       Object.keys(vp).forEach(function (id) { if (!seen[id]) { b.delete(ref.collection('vp').doc(id)); n++; } });
       var info = { company: String(sets.company || '').slice(0, 80), currency: String(sets.currency || '').slice(0, 8) };
+      /* the company's own names of the kinds of claim (1.17.0), for invited people who see claims */
+      var ck = Array.isArray(sets.claimKinds) && sets.claimKinds.length ? safeCats(sets.claimKinds) : null, ckDiff = JSON.stringify((pub && pub.ck) || null) !== JSON.stringify(ck);
+      if (ck || ckDiff) info.ck = ck;
       if (n) info.rev = Date.now();   // a copy was put right: tell invited people's apps to look again
-      if (n || !pub || pub.company !== info.company || pub.currency !== info.currency) { b.set(ref.collection('pub').doc('info'), info, { merge: true }); n++; }
+      if (n || !pub || pub.company !== info.company || pub.currency !== info.currency || ckDiff) { b.set(ref.collection('pub').doc('info'), info, { merge: true }); n++; }
       if (n && n <= 450) b.commit().catch(function () { /* tried again at the next change */ });
     }
     /* One copy per group of each project (vg: what an invited person lists), and what each project made (vf: profit
@@ -521,7 +524,7 @@
           acc = d.exists ? d.data() : null; accKnown = !d.metadata.fromCache || d.exists;
           if (d.exists && !pubOn) { pubOn = true; base.push(ref.collection('pub').doc('info').onSnapshot(function (p) {
             var r = p.exists ? +p.data().rev || 0 : 0; if (rev !== null && r !== rev && !p.metadata.fromCache) refresh(); if (!p.metadata.fromCache) rev = r;
-            pubS = p.exists ? { company: p.data().company || '', currency: p.data().currency || '' } : {}; settingsOut(); askCats();
+            pubS = p.exists ? { company: p.data().company || '', currency: p.data().currency || '' } : {}; if (p.exists && Array.isArray(p.data().ck)) pubS.claimKinds = p.data().ck; settingsOut(); askCats();
           }, function () { pubOn = false; pubS = {}; settingsOut(); })); }
           var want = acc && Array.isArray(acc.groups) ? acc.groups.filter(function (g) { return typeof g === 'string' && g; }).slice(0, 20) : [], nsw = swOf(acc); if (!nsw.claims) nsw.ret = false;   // retention is held from the claims: none without them
           if (JSON.stringify(nsw) !== JSON.stringify(sw)) { Object.keys(per).forEach(stopProject); sw = nsw; costs = sw.costs; names = {}; asked = {}; askCats(); settingsOut(); }

@@ -76,3 +76,13 @@ Set-up: put the project's Web Push public key in `config.js` as `window.FCM_VAPI
 
 `functions/core.js` and `functions/i18n.js` are copies of the app's own files, so the server counts and words things
 exactly as the app does. Copy them again and redeploy when the server code changes.
+
+### Claims in kinds (1.17.0)
+
+A claim (`docs`, `type: 'claim'`) may carry `kind` (`dep`, `prog`, `final`, `vo`, or an id from `settings.claimKinds`; none = `prog`).
+A deposit's `amount` is the deposit. Any other claim with a deposit taken back keeps `work` (the work done this time) and
+`back` (deposit taken back); its `amount` is `work - back`, so totals stay sums of `amount`. Retention is worked out on the work.
+A complaint: `held` (money held up, not chased as late), `issue` (what it is); once settled, `settled: true` and `deduct`
+(what the client took off: it comes off the claim, the income, the profit and what is still to receive).
+A project may carry `depMode` (`next` = from the next claims, the default; `last` = on the final claim) and `noRet`
+(kinds that hold no retention; default `['dep']`). The owner's own names of the kinds are copied to `pub/info.ck` for invited people.

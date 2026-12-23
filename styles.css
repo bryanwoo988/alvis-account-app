@@ -945,3 +945,40 @@ main > .gsec, #p-res > .gsec { margin-top: 18px; }
 /* the project's status says what is left; when it does not fit beside "Contract sum" it takes its own line, still on one line */
 .phero > .top { flex-wrap: wrap; row-gap: 6px; }
 .phero > .top > .chip { max-width: 100%; white-space: nowrap; text-align: left; }
+
+/* claims in kinds (1.17.0): the kind of claim, the deposit taken back and retention as lines, what the client pays, a complaint */
+.sheet-body > .ck-seg { margin-top: 12px; }
+.seg.wrap .seg-b { white-space: normal; line-height: 1.25; padding-top: 8px; padding-bottom: 8px; }
+.sheet-body > .cf-depnote { margin-top: 10px; }
+.sheet-body > .cf-lines { margin-top: 12px; }
+.cf-lines { display: flex; flex-direction: column; }
+.cf-line { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; color: var(--ink-2); }
+.cf-line > span:first-child { flex: 1; min-width: 0; font-weight: 600; color: var(--ink-2); }
+.cf-line .cf-ll { display: flex; align-items: center; gap: 6px; }
+.cf-line label { font-weight: 600; color: var(--ink-2); }
+.cf-line .cf-minus { color: var(--out); font-weight: 800; }
+.cf-line input { width: 9.5em; min-height: 36px; border: 0; background: transparent; text-align: right; font-size: 15px; font-weight: 800; color: var(--out); font-variant-numeric: tabular-nums; padding: 4px 2px; border-radius: 8px; }
+.cf-line input:focus { outline: 2px solid var(--accent); background: var(--surface-2); }
+.cf-line.bad input { outline: 2px solid var(--out); }
+.cf-lines .cf-lh { margin-top: 4px; margin-bottom: 4px; }
+.cf-lines .err { margin-top: 4px; }
+.cf-lines.ro .cf-line { padding: 7px 0; }
+.cf-lines.ro .cf-line b { color: var(--ink); font-weight: 800; }
+.cf-lines.ro .cf-line.minus b { color: var(--out); }
+.sheet-body > .ret-fix + .cf-pay, .sheet-body > .ret-later + .cf-pay { margin-top: 12px; }
+.cf-pay { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); font-weight: 700; font-size: 14px; }
+.cf-pay b { font-size: 18px; font-weight: 800; white-space: nowrap; }
+.cf-issue { border: 1px solid var(--ret); background: var(--ret-soft); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+.cf-issue .field + .field { margin-top: 0; }
+.cf-issue .field input { background: var(--surface); }
+.cf-issue > .btn { align-self: flex-start; }
+.cf-issue .cf-it { color: var(--ret); font-weight: 800; font-size: 14px; }
+.cf-issue .help { margin-top: 0; }
+.sheet-body > .check + .cf-issue { margin-top: 12px; }
+.ck-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ck-chip { display: inline-flex; gap: 6px; align-items: center; padding: 8px 12px; border-radius: 12px; border: 0; background: var(--surface-2); color: var(--ink-2); font-weight: 700; font-size: 13.5px; }
+.ck-chip svg { width: 15px; height: 15px; }
+.ck-chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.key.held { background: var(--ret); }
+.rows > .note.dep-over { margin: 10px 14px 4px; }
+.seg.wide.ck-seg .seg-b { flex: 1 1 auto; padding-left: 6px; padding-right: 6px; }   /* a longer name (Kemajuan) takes the room it needs */

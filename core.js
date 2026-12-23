@@ -52,6 +52,32 @@
     return (prefix || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   }
 
+  /* The kinds of claim (Bryan, 23 Dec: the first is usually a deposit, then each claims the work done, and the last often
+     has a problem). Made like the cost categories: the four built in always exist, a company may rename them, add its own
+     (which work like a progress claim) and switch them off. A claim saved before kinds existed is a progress claim. */
+  var CK_KEYS = ['dep', 'prog', 'final', 'vo'];
+  function claimKindList(settings) {
+    var raw = settings && Array.isArray(settings.claimKinds) ? settings.claimKinds : [], seen = {}, out = [];
+    raw.forEach(function (c) {
+      if (!c || typeof c.id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(c.id) || seen[c.id]) return;
+      var built = CK_KEYS.indexOf(c.id) >= 0, name = typeof c.name === 'string' ? c.name.trim().slice(0, 40) : '';
+      if (!built && !name) return;
+      seen[c.id] = 1; out.push({ id: c.id, name: name, off: c.off === true, built: built });
+    });
+    CK_KEYS.forEach(function (k) { if (!seen[k]) out.push({ id: k, name: '', off: false, built: true }); });
+    return out;
+  }
+  function claimKind(d) { return d && typeof d.kind === 'string' && d.kind ? d.kind : 'prog'; }
+  /* the work a claim is for: a deposit is for none; a claim from before kinds, or with no figure of its own, is its amount */
+  function claimWork(d) { if (claimKind(d) === 'dep') return 0; var w = d && d.work; return w !== undefined && w !== null && w !== '' && isFinite(Number(w)) ? num(w) : num(d && d.amount); }
+  /* does this kind of claim hold retention on this project: all do but the deposit, unless the project says otherwise */
+  function holdsRet(project, kind) { var l = project && Array.isArray(project.noRet) ? project.noRet : ['dep']; return l.indexOf(kind) < 0; }
+  /* how a project takes its deposit back: 'next' (from the claims after it, the default) or 'last' (on the final claim) */
+  function depMode(project) { return project && project.depMode === 'last' ? 'last' : 'next'; }
+  /* a problem on a claim (a complaint): money held up that is not chased as late. Once settled, what the client deducted. */
+  function claimHeld(d) { return d && !d.settled ? Math.max(0, num(d.held)) : 0; }
+  function claimDeduct(d) { return d && d.settled ? Math.max(0, num(d.deduct)) : 0; }
+
   /* Cost categories. Older records stored a Chinese label, so those are mapped to the keys. */
   var CAT_KEYS = ['material', 'machine', 'wages', 'subcon', 'other'];
   var OLD_CATS = { '材料': 'material', '人工': 'wages', '分包': 'subcon', '机械和工具': 'machine', '运输': 'other', '办公室': 'other', '其他': 'other' };
@@ -157,18 +183,21 @@
 
     var docView = {};
     docs.forEach(function (d) {
-      var net = d.type === 'claim' ? r2(num(d.amount) - num(d.retention)) : r2(d.amount);
+      var claim = d.type === 'claim', ded = claim ? claimDeduct(d) : 0;
+      var net = claim ? r2(num(d.amount) - num(d.retention) - ded) : r2(d.amount);
       var paid = paidByDoc[d.id] || 0;
-      var open = r2(net - paid);
+      var open = r2(net - paid), out = Math.max(0, open);
+      /* money held up by a complaint is still owed, but not late: only what is owed beyond it is chased */
+      var held = claim ? r2(Math.min(claimHeld(d), out)) : 0, chase = r2(out - held);
       var status = open <= 0.004 ? 'paid' : (paid > 0 ? 'part' : 'open');
       var late = null;
-      if (status !== 'paid' && d.dueDate) late = daysBetween(d.dueDate, today); /* positive: overdue */
-      docView[d.id] = { net: net, paid: paid, outstanding: Math.max(0, open), status: status, late: late };
+      if (status !== 'paid' && chase > 0.004 && d.dueDate) late = daysBetween(d.dueDate, today); /* positive: overdue */
+      docView[d.id] = { net: net, paid: paid, outstanding: out, status: status, late: late, held: held, chase: chase, deduct: ded, issue: claim && num(d.held) > 0 };
     });
 
     function blank() {
       return { claimed: 0, claimNet: 0, retHeld: 0, retReceived: 0, received: 0, otherIn: 0, receivable: 0,
-        billed: 0, directCost: 0, cost: 0, paid: 0, payable: 0, claims: 0, bills: 0 };
+        billed: 0, directCost: 0, cost: 0, paid: 0, payable: 0, claims: 0, bills: 0, held: 0, deducted: 0, deposit: 0, depBack: 0 };
     }
     var catIds = catList(state.settings).map(function (c) { return c.id; });
     function blankCats() { var o = {}; catIds.forEach(function (k) { o[k] = 0; }); return o; }
@@ -184,6 +213,8 @@
       var s = bucket(d.projectId), v = docView[d.id];
       if (d.type === 'claim') {
         s.claims++; s.claimed += num(d.amount); s.claimNet += v.net; s.retHeld += num(d.retention); s.receivable += v.outstanding;
+        s.held += v.held; s.deducted += v.deduct;
+        if (claimKind(d) === 'dep') s.deposit += num(d.amount); else s.depBack += Math.max(0, num(d.back));
       } else {
         s.bills++; s.billed += num(d.amount); s.payable += v.outstanding;
         s.costBy[catKey(d.cat, partyById[d.partyId] && partyById[d.partyId].kind, catIds)] += num(d.amount);
@@ -209,7 +240,8 @@
       keys.forEach(function (k) { s[k] = r2(s[k]); });
       s.cost = r2(s.billed + s.directCost);
       s.retOutstanding = r2(Math.max(0, s.retHeld - s.retReceived));
-      s.income = r2(s.claimed + s.otherIn);
+      s.income = r2(s.claimed - s.deducted + s.otherIn);   // what the client took off a claim at the end is not income
+      s.depLeft = r2(s.deposit - s.depBack);                // the deposit not taken back yet (below 0: more was taken back than was paid)
       s.profit = r2(s.income - s.cost);
       s.margin = s.income > 0 ? s.profit / s.income * 100 : 0;
       s.cash = r2(s.received - s.paid);
@@ -230,8 +262,9 @@
          not paid and retention held; settled means nothing is left to come in and nothing is owed to suppliers.
          A completion date still ahead means the work is in progress. */
       /* still to come in = the contract sum (or the claims, when variations take them higher) less what came in for it,
-         claim payments and retention alike; other income is not part of it. So received + still to receive = that sum. */
-      s.toReceive = r2(Math.max(0, Math.max(s.contract, s.claimed) - (s.received - s.otherIn)));
+         claim payments and retention alike, and less what the client deducted at the end; other income is not part of it.
+         So received + still to receive + deducted = that sum. Money held up by a complaint is part of it. */
+      s.toReceive = r2(Math.max(0, Math.max(s.contract, s.claimed) - s.deducted - (s.received - s.otherIn)));
       var settled = (s.claims > 0 || s.contract > 0) && s.toReceive <= 0.004 && s.payable <= 0.004;
       s.status = !parseISO(p.cpcDate) || p.cpcDate > today ? 'active' : (settled ? 'settled' : 'done');
       if (s.retHeld > 0) retention.push({ project: p, schedule: s.schedule });
@@ -252,12 +285,12 @@
     /* Things to chase, most urgent first */
     var follow = [];
     docs.forEach(function (d) {
-      var v = docView[d.id]; if (v.status === 'paid') return;
+      var v = docView[d.id]; if (v.status === 'paid' || !(v.chase > 0.004)) return;   // all that is left is held up by a complaint: not chased
       var proj = projById[d.projectId], party = partyById[d.partyId];
       var soon = v.late !== null && v.late <= 0 && v.late >= -7;
       if (!(v.late > 0 || soon)) return;
       follow.push({
-        kind: d.type, level: v.late > 0 ? 'late' : 'soon', days: v.late, amount: v.outstanding,
+        kind: d.type, level: v.late > 0 ? 'late' : 'soon', days: v.late, amount: v.chase,
         docId: d.id, projectId: d.projectId, ref: d.ref || '', who: d.type === 'claim' ? (proj ? (proj.client || proj.name) : '') : (party ? party.name : ''),
         projectName: proj ? proj.name : '', due: d.dueDate
       });
@@ -267,7 +300,8 @@
     projects.forEach(function (p) {
       var trig = num(p.triggerAmount) > 0 ? num(p.triggerAmount) : generalTrigger, s = stats[p.id];
       s.trigger = trig;
-      if (trig > 0 && s.receivable >= trig) follow.push({ kind: 'trigger', level: 'late', days: 0, amount: s.receivable, threshold: trig, projectId: p.id, projectName: p.name, who: p.client || p.name });
+      var owed = r2(s.receivable - s.held);   // held up by a complaint: not chased
+      if (trig > 0 && owed >= trig) follow.push({ kind: 'trigger', level: 'late', days: 0, amount: owed, threshold: trig, projectId: p.id, projectName: p.name, who: p.client || p.name });
     });
     var retDue = 0, retSoon = 0;
     retention.forEach(function (r) {
@@ -429,6 +463,7 @@
   var api = { num: num, r2: r2, todayISO: todayISO, parseISO: parseISO, addDays: addDays, addMonths: addMonths,
     daysBetween: daysBetween, parseMoney: parseMoney, fmtNum: fmtNum, newId: newId, suggestRetention: suggestRetention,
     retentionSchedule: retentionSchedule, releasePct: releasePct, compute: compute, toCSV: toCSV, demoData: demoData,
+    CK_KEYS: CK_KEYS, claimKindList: claimKindList, claimKind: claimKind, claimWork: claimWork, holdsRet: holdsRet, depMode: depMode, claimHeld: claimHeld, claimDeduct: claimDeduct,
     CAT_KEYS: CAT_KEYS, catKey: catKey, catList: catList, KIND_KEYS: KIND_KEYS, kindList: kindList, partyStatement: partyStatement, icsEvent: icsEvent, gcalUrl: gcalUrl };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AcctCore = api;
