@@ -2465,11 +2465,11 @@
      In use: when a new version comes, a pop-up says what it brings, with Update and Later; never over an open form or
      while typing, it waits for that. Updated in the background or on opening: the next time the app is on screen a
      pop-up says once what changed since the version this phone had. Not on a first visit. The list is the newest
-     changelog's lines since that version, at most six. */
+     changelog's lines since that version, at most four. */
   function cmpV(a, b) { a = String(a || '0').split('.'); b = String(b || '0').split('.'); for (var i = 0; i < 3; i++) { var d = (+a[i] || 0) - (+b[i] || 0); if (d) return d; } return 0; }
   function notesSince(list, from) {
     var out = []; (list || []).filter(function (r) { return r && cmpV(r.v, from) > 0; }).slice(0, 3).forEach(function (r) { ((r.items && (r.items[lang] || r.items.en)) || []).forEach(function (x) { out.push(x); }); });
-    return out.slice(0, 6);
+    return out.slice(0, 4);
   }
   function wnBody(ver, items, none) {
     return '<div class="wn"><span class="wn-v">' + h('wn_ver', ver) + '</span>' + (items.length ? '<ul class="wn-l">' + items.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '<p class="wn-n">' + h(none) + '</p>') + '</div>';
