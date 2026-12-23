@@ -526,14 +526,9 @@
   }
   function head(title, sub, right, back) {
     return '<div class="head' + (back ? ' detail' : '') + '">' + (back ? '<button class="icon-btn" data-act="nav" data-to="' + back + '" aria-label="' + h('back') + '">' + ic('back') + '</button>' : '') +
-      '<div class="head-t"><h1>' + esc(title) + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>' + (right || '') + (back ? '' : avBtn()) + '</div>';
+      '<div class="head-t"><h1>' + esc(title) + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>' + (right || '') + '</div>';
   }
   function gearBtn() { return ''; }   /* Settings now sits in the menu, so screens carry no gear of their own */
-  /* Where the + sits on a phone, for the design pictures only (acct.fabpos): 'mid' in the middle of the menu, with
-     Settings as the round picture at the top right of each main page; 'float' above the menu; 'bar' inside the bar's end. */
-  var FABPOS = ''; try { FABPOS = localStorage.getItem('acct.fabpos') || ''; } catch (e) { /* private mode */ }
-  if (/^(mid|float|bar)$/.test(FABPOS)) document.documentElement.setAttribute('data-fab', FABPOS); else FABPOS = '';
-  function avBtn() { if (FABPOS !== 'mid') return ''; var u = CLD && CLD.user ? CLD.user() : null; return '<button type="button" class="hav" data-act="settings" aria-label="' + h('nav_settings') + '">' + (u ? avatar(u, 'nav-av') : ic('gear')) + '</button>'; }
   /* a figure with the cents set smaller, so the eye lands on the part that matters */
   function big(n, noCur) { var s = K.fmtNum(n), i = s.lastIndexOf('.'); return (noCur ? '' : '<small>' + esc(cur()) + '</small>') + s.slice(0, i) + '<i>' + s.slice(i) + '</i>'; }
   var TILE_IC = { 'in': 'down', out: 'up', ret: 'lock', acc: 'coins' };
@@ -660,7 +655,7 @@
   }
   function viewOverview() {
     var t = C.total;
-    var x = '<div class="head top"><span class="brand-mark logo only-mobile" aria-hidden="true">' + BRAND + '</span><div class="head-t"><h1>' + (manyBooks() ? '<button type="button" class="bk-sw" data-act="account" aria-label="' + h('bk_switch') + '"><span>' + esc(appName()) + '</span>' + ic('chev') + '</button>' : esc(appName())) + '</h1><div class="sub">' + h('today', fdate(C.today)) + '</div></div>' + avBtn() + '</div>';
+    var x = '<div class="head top"><span class="brand-mark logo only-mobile" aria-hidden="true">' + BRAND + '</span><div class="head-t"><h1>' + (manyBooks() ? '<button type="button" class="bk-sw" data-act="account" aria-label="' + h('bk_switch') + '"><span>' + esc(appName()) + '</span>' + ic('chev') + '</button>' : esc(appName())) + '</h1><div class="sub">' + h('today', fdate(C.today)) + '</div></div>' + gearBtn() + '</div>';
     if (!hasData()) return x + viewWelcome();
     if (RO) return x + overviewRO();
     var openClaims = S.docs.filter(function (d) { return d.type === 'claim' && C.docView[d.id].status !== 'paid'; }).length;
@@ -836,7 +831,6 @@
       if (store && store.cloud) cloudWait = false;
     }
     navAvatar(); welcomeSync();
-    if (FABPOS === 'mid' && !document.querySelector('.nav-add')) { var pj = document.querySelector('.nav-btn[data-go="projects"]'), ad = document.createElement('button'); ad.type = 'button'; ad.className = 'nav-btn nav-add'; ad.dataset.act = 'add'; ad.setAttribute('aria-label', T('fab_add')); ad.innerHTML = '<span class="nadd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>'; if (pj) pj.parentNode.insertBefore(ad, pj.nextSibling); }
     if (sheetState && sheetState.type === 'account') { var keptA = keepFields(); accountSheet(); putFields(keptA); } else if (sheetState && sheetState.type === 'group') groupRefresh(); else settingsRefresh();
     /* a notification about several companies was tapped: show the list of companies, once it is known */
     if (booksAsked && u && !PV && CLD.booksKnown() && CLD.books().length > 1) { booksAsked = false; if (!sheetState) accountSheet(); }
