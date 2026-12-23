@@ -981,3 +981,4 @@ main > .gsec, #p-res > .gsec { margin-top: 18px; }
 .ck-chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .key.held { background: var(--ret); }
 .rows > .note.dep-over { margin: 10px 14px 4px; }
+.seg.wide.ck-seg .seg-b { flex: 1 1 auto; padding-left: 6px; padding-right: 6px; }   /* a longer name (Kemajuan) takes the room it needs */
