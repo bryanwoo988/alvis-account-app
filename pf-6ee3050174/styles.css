@@ -937,3 +937,9 @@ main > .gsec, #p-res > .gsec { margin-top: 18px; }
 
 /* long lists: rows off screen are not laid out until they come near, so a ledger of several years opens and scrolls quickly. Nothing changes in how they look. */
 #ledger-list .row, #main .lgrow { content-visibility: auto; contain-intrinsic-size: auto 76px; }
+
+/* a sheet follows the finger when pulled down, and springs back when let go */
+.sheet { transition: transform .22s cubic-bezier(.2,.8,.3,1); will-change: auto; }
+.sheet.dragging { transition: none; }
+.sheet-head .sheet-back { margin-left: -6px; }
+.sheet-head .sheet-back[hidden] { display: none; }
