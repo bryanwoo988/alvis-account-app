@@ -1885,9 +1885,11 @@
     cats: function () { catsSheet(); }, kinds: function () { listSheet(LISTS.kinds); } };
   function sheetBack() {
     var p = sheetBack.stack.pop(); if (!p) return;
+    var ae = document.activeElement; if (ae && ae.blur && $('sheet-form').contains(ae)) ae.blur();   // a rename being typed saves first
     closePop();
     sheetState = null;   // so the one coming back is drawn from its top, then put back where it was
     sheetBack.going = true; try { SHEET_HUB[p.o.type](p.o); } finally { sheetBack.going = false; }
+    if (!sheetState) { closeSheet(); return; }   // nothing to go back to any more
     var sb = $('sheet-body'); sb.scrollTop = p.y;
     requestAnimationFrame(function () { sb.scrollTop = p.y; });
   }
@@ -1898,7 +1900,7 @@
     b.setAttribute('aria-label', T('back')); b.innerHTML = ic('back'); t.parentNode.insertBefore(b, t);
   })();
   /* something typed in a sheet that is not saved yet: a tap outside it or a pull down does not throw it away */
-  function sheetDirty() { return !!(sheetState && sheetState.dirty && sheetState.type !== 'settings'); }
+  function sheetDirty() { return !!(sheetState && sheetState.dirty && ['settings', 'cats', 'kinds', 'group', 'account'].indexOf(sheetState.type) < 0); }   // those save as they change
   document.addEventListener('input', function (ev) { if (sheetState && ev.target.closest && ev.target.closest('#sheet-body')) sheetState.dirty = true; }, true);
   function closeSheet() { var ae = document.activeElement; if (ae && ae.blur && $('sheet-form').contains(ae)) ae.blur();   /* a field being typed in saves first (Settings saves on change) */
     sheetBack.stack = []; closePop(); if (loaCtl) { try { loaCtl.abort(); } catch (e) { /* ignore */ } loaCtl = null; } $('overlay').hidden = true; var wasWn = sheetState && sheetState.type === 'whatsnew'; sheetState = null; $('sheet-body').innerHTML = ''; if (wasWn) paintUpd(); }
@@ -2577,6 +2579,7 @@
     if (up) { var say = function () { setTimeout(function () { toast(T('upd_done'), false, 6000); }, 1200); }; if (document.hidden) document.addEventListener('visibilitychange', say, { once: true }); else say(); }
   }
   function saveSetting(patch) {
+    if (store && !RO && boot.mode === 'ok') S.settings = Object.assign({}, S.settings, patch);   // so a second change straight after does not write the first one back
     if (store && !RO && boot.mode === 'ok') store.setSettings(JSON.parse(JSON.stringify(Object.assign({}, S.settings, patch)))).catch(function () { /* still holds on this device */ });
   }
 
@@ -3147,7 +3150,7 @@
       return false;
     }
     document.addEventListener('touchstart', function (ev) {
-      if (ev.touches.length !== 1) { g = null; return; }
+      if (ev.touches.length !== 1) { if (g && g.pull) { sheet.classList.remove('dragging'); sheet.style.transform = ''; } g = null; return; }
       var t = ev.touches[0], open = !$('overlay').hidden, inSheet = open && sheet.contains(ev.target), sb = $('sheet-body');
       g = { x: t.clientX, y: t.clientY, t: Date.now(), dy: 0, pull: false, open: open,
         canPull: inSheet && (ev.target.closest('.sheet-head') || sb.scrollTop <= 0),
@@ -3172,12 +3175,13 @@
         var fast = ms < 350 && d.dy > 50;
         if ((d.dy > 120 || fast) && !sheetDirty()) {
           sheet.style.transform = 'translateY(100%)';
-          setTimeout(function () { closeSheet(); sheet.style.transform = ''; }, 200);
+          var was = sheetState;
+          setTimeout(function () { if (sheetState === was) closeSheet(); sheet.style.transform = ''; }, 200);
         } else sheet.style.transform = '';
         return;
       }
       if (!d.canSwipe || dx < 70 || Math.abs(dy) > 45 || ms > 700 || Math.abs(dx) < Math.abs(dy) * 2) return;
-      if (d.open) { if (sheetBack.stack.length) sheetBack(); return; }
+      if (d.open) { if (sheetBack.stack.length && !sheetDirty()) sheetBack(); return; }   // a swipe never throws away typing
       var b = document.querySelector('#main .head.detail [data-act="nav"]');
       if (b) b.click();
     }, { passive: true });
@@ -3213,6 +3217,7 @@
       if (e.type === 'checkbox') e.checked = !!f.vals[id];
       else { e.value = f.vals[id]; e.dataset.auto = ''; if (lead.indexOf(id) >= 0) e.dispatchEvent(new Event('change', { bubbles: true })); }
     });
+    if (Object.keys(f.vals || {}).some(function (k) { return f.vals[k] !== '' && f.vals[k] != null && f.vals[k] !== false; })) sheetState.dirty = true;   // brought back after an update: still unsaved typing
   }
 
   /* ---------- start ---------- */
