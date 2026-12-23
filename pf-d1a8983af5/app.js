@@ -3060,7 +3060,13 @@
       CH.period = v; chSave(); render();
     } else if ((id === 'ch-from' || id === 'ch-to') && K.parseISO(v)) { CH[id === 'ch-from' ? 'from' : 'to'] = v; chSave(); render(); }
   });
-  document.addEventListener('input', function (ev) { if (ev.target.id === 'q') { ui.q = ev.target.value; $('ledger-list').innerHTML = ledgerList(); } if (ev.target.id === 'pq') { PF.q = ev.target.value; pfSync(); } if (ev.target.id === 'tqq') { TQ.q = ev.target.value; var w = ev.target.parentNode, xb = w.querySelector('.sclear'); if (TQ.q && !xb) { var b = document.createElement('button'); b.type = 'button'; b.className = 'sclear'; b.dataset.act = 'tq-clear'; b.setAttribute('aria-label', T('pf_clear')); b.innerHTML = ic('x'); w.appendChild(b); } if (!TQ.q && xb) w.removeChild(xb); var r = $('tq-res'); if (r) r.innerHTML = tenderResults(); } });
+  /* the ledger's search: with a long ledger the list is drawn again once typing pauses, not on every letter, so the keyboard keeps up */
+  function ledgerSoon() {
+    clearTimeout(ledgerSoon.t);
+    var draw = function () { var el = $('ledger-list'); if (el) el.innerHTML = ledgerList(); };
+    if (S.docs.length + S.pays.length < 400) draw(); else ledgerSoon.t = setTimeout(draw, 140);
+  }
+  document.addEventListener('input', function (ev) { if (ev.target.id === 'q') { ui.q = ev.target.value; ledgerSoon(); } if (ev.target.id === 'pq') { PF.q = ev.target.value; pfSync(); } if (ev.target.id === 'tqq') { TQ.q = ev.target.value; var w = ev.target.parentNode, xb = w.querySelector('.sclear'); if (TQ.q && !xb) { var b = document.createElement('button'); b.type = 'button'; b.className = 'sclear'; b.dataset.act = 'tq-clear'; b.setAttribute('aria-label', T('pf_clear')); b.innerHTML = ic('x'); w.appendChild(b); } if (!TQ.q && xb) w.removeChild(xb); var r = $('tq-res'); if (r) r.innerHTML = tenderResults(); } });
   document.addEventListener('change', function (ev) { var id = ev.target.id; if (id === 'pg' || id === 'pst') { PF[id === 'pg' ? 'g' : 'st'] = ev.target.value; ev.target.classList.toggle('on', !!ev.target.value); pfRedraw(); } });
   document.addEventListener('keydown', function (ev) { if ((ev.target.id === 'pq' || ev.target.id === 'tqq') && ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } });
   /* the search box stays put while the results under it change; the clear mark comes and goes with the words */

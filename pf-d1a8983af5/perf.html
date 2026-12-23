@@ -32,7 +32,7 @@
     const typeIn = async (id, text) => { const el = d.getElementById(id); if (!el) return 'no box'; const ts = []; for (const ch of text) { el.value += ch; const a = performance.now(); el.dispatchEvent(new W.Event('input', { bubbles: true })); ts.push(performance.now() - a); await frame(); } return 'per letter avg ' + (ts.reduce((x, y) => x + y, 0) / ts.length).toFixed(1) + ' ms, worst ' + Math.max(...ts).toFixed(1) + ' ms'; };
     log(`  search on Projects (pq): ${await typeIn('pq', 'Taman')}`);
     W.location.hash = 'ledger'; await frame(); await sleep(150);
-    log(`  search in Ledger (q): ${await typeIn('q', 'Supplier 1')}`);
+    log(`  search in Ledger (q): ${await typeIn('q', 'Supplier 1')}`); await sleep(400); log('  ledger rows after search: ' + d.querySelectorAll('#ledger-list .row').length);
     W.location.hash = 'overview'; await frame(); await sleep(150);
     t = performance.now(); const add = d.querySelector('[data-act="add"]'); if (add) { add.click(); await frame(); } log(`  open the + menu: ${(performance.now() - t).toFixed(0)} ms`);
     const pick = d.querySelector('#sheet-body [data-act="receive"], #sheet-body [data-act="pay"]'); if (pick) { t = performance.now(); pick.click(); await frame(); log(`  open a form (${pick.dataset.act}): ${(performance.now() - t).toFixed(0)} ms`);
