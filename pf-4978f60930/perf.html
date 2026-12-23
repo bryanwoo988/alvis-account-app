@@ -1,0 +1,47 @@
+<!doctype html><meta charset="utf-8"><title>perf</title><style>body{font:12px monospace;margin:6px;background:#ddd}iframe{border:1px solid #c00;width:375px;height:812px;display:block}</style>
+<pre id="out">running…</pre><div id="box"></div>
+<script src="gen.js"></script>
+<script>
+(async function () {
+  const q = new URLSearchParams(location.search), out = document.getElementById('out'), lines = [];
+  const log = (s) => { lines.push(s); out.textContent = lines.join('\n'); };
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  const keep = localStorage.getItem('acct.books.v1');
+  const sizes = (q.get('s') || 'small,year,five').split(',');
+  for (const s of sizes) {
+    const data = genBooks(...SIZES[s]), json = JSON.stringify(data);
+    let t = performance.now(), ok = true; try { localStorage.removeItem('acct.books.v1'); localStorage.setItem('acct.books.v1', json); } catch (e) { ok = false; }
+    const tSave = performance.now() - t;
+    log(`== ${s}: docs ${data.docs.length}, pays ${data.pays.length}, history ${data.log.length}; ${Math.round(json.length / 1024)} KB; one save (whole book written again) ${tSave.toFixed(0)} ms${ok ? '' : ' -> REFUSED, phone storage full'}`);
+    if (!ok) continue;
+    ['acct.book', 'acct.bookUid', 'acct.spn'].forEach(k => localStorage.removeItem(k)); localStorage.setItem('acct.welcome', 'done'); localStorage.setItem('acct.lang', 'en');
+    const box = document.getElementById('box'); box.innerHTML = ''; const f = document.createElement('iframe'); box.appendChild(f);
+    const m0 = performance.memory ? performance.memory.usedJSHeapSize : 0;
+    t = performance.now(); f.src = './?perf=' + s + '&t=' + Date.now();
+    let W, d; for (let i = 0; i < 4000; i++) { await sleep(5); W = f.contentWindow; d = f.contentDocument; if (d && d.getElementById('main') && !d.querySelector('#main .loading') && !d.getElementById('splash') && W.__acct) break; }
+    const tOpen = performance.now() - t; if (W.APP_VERSION) localStorage.setItem('acct.seenv', W.APP_VERSION);
+    await sleep(800);
+    const m1 = performance.memory ? performance.memory.usedJSHeapSize : 0;
+    log(`open until the books show: ${tOpen.toFixed(0)} ms; memory +${((m1 - m0) / 1048576).toFixed(1)} MB; things on screen ${d.getElementsByTagName('*').length}`);
+    const frame = () => new Promise(r => W.requestAnimationFrame(() => W.setTimeout(r, 0)));
+    for (const h of ['projects', 'ledger', 'parties', 'retention', 'overview', 'projects']) {
+      t = performance.now(); W.location.hash = h; await frame(); const dt = performance.now() - t;
+      log(`  page ${h.padEnd(10)} ${dt.toFixed(0).padStart(5)} ms, ${d.getElementsByTagName('*').length} things on it`);
+      await sleep(150);
+    }
+    const typeIn = async (id, text) => { const el = d.getElementById(id); if (!el) return 'no box'; const ts = []; for (const ch of text) { el.value += ch; const a = performance.now(); el.dispatchEvent(new W.Event('input', { bubbles: true })); ts.push(performance.now() - a); await frame(); } return 'per letter avg ' + (ts.reduce((x, y) => x + y, 0) / ts.length).toFixed(1) + ' ms, worst ' + Math.max(...ts).toFixed(1) + ' ms'; };
+    log(`  search on Projects (pq): ${await typeIn('pq', 'Taman')}`);
+    W.location.hash = 'ledger'; await frame(); await sleep(150);
+    log(`  search in Ledger (q): ${await typeIn('q', 'Supplier 1')}`); await sleep(400); log('  ledger rows after search: ' + d.querySelectorAll('#ledger-list .row').length);
+    W.location.hash = 'overview'; await frame(); await sleep(150);
+    t = performance.now(); const add = d.querySelector('[data-act="add"]'); if (add) { add.click(); await frame(); } log(`  open the + menu: ${(performance.now() - t).toFixed(0)} ms`);
+    const pick = d.querySelector('#sheet-body [data-act="receive"], #sheet-body [data-act="pay"]'); if (pick) { t = performance.now(); pick.click(); await frame(); log(`  open a form (${pick.dataset.act}): ${(performance.now() - t).toFixed(0)} ms`);
+      const amt = d.querySelector('#sheet-body input[inputmode="decimal"], #sheet-body #amount'); if (amt) { const ts = []; for (const ch of '125000') { amt.value += ch; const a = performance.now(); amt.dispatchEvent(new W.Event('input', { bubbles: true })); ts.push(performance.now() - a); await frame(); } log(`  typing an amount: per key avg ${(ts.reduce((x, y) => x + y, 0) / ts.length).toFixed(1)} ms`); } }
+    W.location.hash = 'projects'; await frame(); await sleep(100);
+    t = performance.now(); W.scrollTo(0, 99999); await frame(); log(`  scroll to the end of Projects: ${(performance.now() - t).toFixed(0)} ms`);
+    await sleep(300);
+  }
+  if (keep !== null) localStorage.setItem('acct.books.v1', keep); else localStorage.removeItem('acct.books.v1');
+  log('DONE');
+})();
+</script>

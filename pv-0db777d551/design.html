@@ -1,6 +1,0 @@
-<!doctype html><meta charset="utf-8"><body style="margin:0;background:#c9ced8;font-family:system-ui">
-<div id="w" style="display:flex;gap:28px;padding:22px 26px;align-items:flex-start"></div>
-<script>
-var q=new URLSearchParams(location.search), list=(q.get('p')||'deposit:dark').split(','), h=q.get('h')||780;
-document.getElementById('w').innerHTML=list.map(function(x){var a=x.split(':');return '<div><div style="font:600 15px system-ui;margin:0 0 8px 4px;color:#222">'+(a[2]||'')+'</div><iframe src="phone.html?s='+a[0]+'&theme='+a[1]+'&v='+Date.now()+'" style="width:360px;height:'+h+'px;border:0;border-radius:28px;box-shadow:0 10px 30px rgba(0,0,0,.25);background:#fff"></iframe></div>';}).join('');
-</script>
