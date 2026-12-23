@@ -56,9 +56,9 @@ progress: function(){return sheet('开 Claim',
 final: function(){return sheet('开 Claim',
  seg(KINDS,2)+
  '<div class="two">'+f('编号',inp('Claim 4'))+f('日期','<input type="date" value="2026-12-01">')+'</div>'+
- '<div class="two">'+f('这次做的工 (RM)',inp('30,000.00'))+f('占合约 %',inp('30'))+'</div>'+
+ '<div class="two">'+f('这次做的工 (RM)',inp('40,000.00'))+f('占合约 %',inp('40'))+'</div>'+
  '<div class="cf-sum">合约 RM 100,000.00 · 连这次已 Claim 100%</div>'+
- '<div class="mk-big"><span>客户这次要付</span><b>RM 30,000.00</b></div>'+
+ '<div class="mk-big"><span>客户这次要付</span><b>RM 40,000.00</b></div>'+
  '<label class="check"><input type="checkbox" checked><span>客户有投诉，有钱卡住</span></label>'+
  '<div class="mk-issue stack" style="gap:12px">'+f('什么问题',inp('业主投诉浴室瓷砖裂'))+f('卡住多少 (RM)',inp('8,000.00'),'卡住的钱分开显示，不会每天提醒你过期。')+'</div>');},
 settle: function(){return sheet('Claim 4 · 投诉处理好了',
@@ -71,9 +71,9 @@ project: function(){
  return '<div class="mk-page stack"><div class="head detail"><button class="icon-btn">'+I.back+'</button><div class="head-t"><h1>陈先生新家装修</h1><div class="sub">陈先生 · 开始 01/03/2026 · 完工 01/12/2026</div></div><button class="icon-btn">'+I.edit+'</button></div>'+
  '<div class="card phero"><div class="top"><span class="k">合约金额</span><span class="chip ret">已完工 · 还要收 13,000</span></div><div class="phero-val num"><small>RM</small>100,000<i>.00</i></div><div class="track"><i class="got" style="width:87%"></i><i class="wait" style="width:8%;background:var(--ret)"></i></div><div class="bar-legend"><span><i class="key got"></i>已收 <b>87,000.00</b> · 87%</span><span><i class="key held"></i>卡住（有投诉）<b>8,000.00</b></span><span><i class="key rest"></i>Retention 还没收回 <b>5,000.00</b></span></div></div>'+
  '<div class="card"><div class="card-head"><h2><span class="ht">Claim</span><span class="count">4</span></h2><button class="btn small">＋ 开 Claim</button></div><div class="rows">'+
- row('Claim 4','01/12/2026 · 最后一张','<span class="chip ret">有投诉 · 卡住 8,000</span>','30,000.00','已收 22,000.00','<button class="btn small acc">处理好了</button>')+
- row('Claim 3','01/09/2026 · 进度','<span class="chip in">已收齐</span>','20,000.00')+
- row('Claim 2','15/04/2026 · 进度 · 扣回押金 10,000','<span class="chip in">已收齐</span>','40,000.00')+
+ row('Claim 4','01/12/2026 · 最后一张','<span class="chip ret">有投诉 · 卡住 8,000</span>','40,000.00','已收 32,000.00','<button class="btn small acc">处理好了</button>')+
+ row('Claim 3','01/09/2026 · 进度','<span class="chip in">已收齐</span>','40,000.00')+
+ row('Claim 2','15/04/2026 · 进度 · 扣回押金 10,000','<span class="chip in">已收齐</span>','10,000.00')+
  row('押金','01/03/2026 · 押金','<span class="chip in">已收齐</span>','10,000.00')+
  '</div></div></div>';},
 twoA: function(){return twoWays(true);}, twoB: function(){return twoWays(false);},
