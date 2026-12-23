@@ -6,6 +6,27 @@
 <title>Accounting App</title>
 <meta name="claude:search" content="A project accounts book for a contracting company, in Chinese, English and Malay. You record projects, progress claims to clients, bills from suppliers and contractors, money received and paid, and see what is owed either way, where the money was spent, the profit and a share of it, and when retention money comes back. A calm ledger layout with summary tiles and lists, eight colour themes, Excel and CSV export; also known as a project ledger, job costing or retention tracker.">
 <meta name="theme-color" content="#eef1f6">
+<style>
+/* the splash: on screen from the first paint until the books are drawn, in the colours of the sign-in page, so a start never shows a black or empty screen */
+html.splashing, html.splashing body { background: #2f60e8; }
+#splash { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; text-align: center; color: #fff; --lc: -40px;
+  background: #2f60e8; background: radial-gradient(120% 80% at 50% 28%, #5d8dff 0%, #2f60e8 48%, #173ab0 100%); transition: opacity .3s ease, visibility .3s;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif; }
+/* the logo sits exactly where the iPhone's launch picture (splash/) has it: 40 points above the middle of the screen.
+   On a Home Screen copy the page starts under the status bar, so the middle of the page is lower: about 24 points more. */
+#splash::before { content: ''; flex: none; height: calc(50% + var(--lc) - 48px); }
+@media (display-mode: standalone) { #splash { --lc: -64px; } }
+#splash .sp-logo { flex: none; width: 96px; height: 96px; border-radius: 27px; overflow: hidden; box-shadow: 0 18px 40px rgba(8, 20, 70, .37); }
+#splash .sp-logo svg { width: 100%; height: 100%; display: block; }
+#splash .sp-name { margin-top: 20px; font-size: 29px; font-weight: 800; letter-spacing: -.01em; line-height: 1.15; padding: 0 20px; }
+#splash .sp-sub { margin-top: 6px; font-size: 14.5px; font-weight: 600; opacity: .88; min-height: 1.3em; padding: 0 20px; }
+#splash .sp-dots { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 56px); display: flex; justify-content: center; gap: 7px; }
+#splash .sp-dots i { width: 7px; height: 7px; border-radius: 50%; background: #fff; opacity: .35; animation: spd 1.1s ease-in-out infinite; }
+#splash .sp-dots i:nth-child(2) { animation-delay: .18s; } #splash .sp-dots i:nth-child(3) { animation-delay: .36s; }
+@keyframes spd { 50% { opacity: .95; transform: translateY(-3px); } }
+#splash.away { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { #splash .sp-dots i { animation: none; } }
+</style>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="description" content="Project accounts, made clear: claims, bills, money in and out, profit and retention for every project. Works on phone and computer.">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,6 +34,20 @@
 <meta name="apple-mobile-web-app-title" content="Accounting">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-64.png" type="image/png" sizes="64x64">
+<!-- iPhone: the picture shown while a Home Screen copy starts, the same as the splash, so nothing flashes -->
+<link rel="apple-touch-startup-image" media="screen and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash/apple-splash-1320x2868.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash/apple-splash-1206x2622.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash/apple-splash-1260x2736.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash/apple-splash-1290x2796.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash/apple-splash-1179x2556.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash/apple-splash-1284x2778.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash/apple-splash-1170x2532.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash/apple-splash-1125x2436.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash/apple-splash-1242x2688.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/apple-splash-828x1792.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash/apple-splash-1242x2208.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/apple-splash-750x1334.png">
+<link rel="apple-touch-startup-image" media="screen and (device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/apple-splash-640x1136.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <!-- what chat apps show when this address is shared -->
 <meta property="og:type" content="website">
@@ -54,6 +89,19 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<div id="splash" aria-hidden="true"><div class="sp-logo"><svg viewBox="0 0 1024 1024" aria-hidden="true"><defs><linearGradient id="sp-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#457af7"/><stop offset="1" stop-color="#173ab0"/></linearGradient></defs><rect width="1024" height="1024" rx="228" fill="url(#sp-g)"/><g transform="translate(512 512) scale(1.12) translate(-538 -542)"><rect x="222" y="190" width="460" height="640" rx="64" fill="#0a1c60" opacity=".22"/><rect x="222" y="166" width="460" height="640" rx="64" fill="#fff"/><rect x="282" y="244" width="230" height="36" rx="18" fill="#bfcffb"/><rect x="282" y="312" width="150" height="36" rx="18" fill="#dbe4fd"/><rect x="282" y="586" width="92" height="150" rx="22" fill="#9cb7fa"/><rect x="402" y="500" width="92" height="236" rx="22" fill="#5a86f6"/><rect x="522" y="414" width="92" height="322" rx="22" fill="#1f52e0"/><circle cx="690" cy="760" r="164" fill="#1c44c4"/><circle cx="690" cy="760" r="138" fill="#f7b733"/><circle cx="690" cy="760" r="112" fill="none" stroke="#ffd97a" stroke-width="8"/><path d="M628 764l44 44 84-92" fill="none" stroke="#fff" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/></g></svg></div><div class="sp-name" id="sp-name">Accounting App</div><div class="sp-sub" id="sp-sub">Project accounts, made clear</div><div class="sp-dots"><i></i><i></i><i></i></div></div>
+<script>
+/* the splash speaks the language already chosen, before anything else paints */
+(function () {
+  document.documentElement.className += ' splashing';
+  var tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', '#2f60e8');   /* the status bar is blue too while the splash is up */
+  var N = { zh: ['做账 App', 'Project 的账，清清楚楚'], en: ['Accounting App', 'Project accounts, made clear'], ms: ['Aplikasi Akaun', 'Akaun projek yang jelas'] }, l = 'en';
+  try { l = localStorage.getItem('acct.lang') || 'en'; } catch (e) { /* private mode */ }
+  var w = N[l] || N.en, co = ''; try { co = localStorage.getItem('acct.spn') || ''; } catch (e) { /* private mode */ }
+  /* the company last open on this phone (kept only while someone is signed in), with the app's name under it; otherwise the app's name and its line */
+  document.getElementById('sp-name').textContent = co || w[0]; document.getElementById('sp-sub').textContent = co ? w[0] : w[1];
+})();
+</script>
 <div id="app">
   <nav class="nav" aria-label="Menu" data-t-label="menu">
     <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19V10"/><path d="M12 19V5"/><path d="M19 19v-6"/></svg></span><span><span class="brand-name" id="brand-name">Accounting App</span><br><span class="brand-sub" data-t="brand_sub">Project accounts</span></span></div>

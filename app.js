@@ -477,6 +477,24 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-t-label]'), function (e) { e.setAttribute('aria-label', T(e.dataset.tLabel)); });
     Array.prototype.forEach.call(document.querySelectorAll('#nav-lang [data-lang]'), function (b) { b.setAttribute('aria-pressed', String(b.dataset.lang === lang)); });
   }
+  /* ---------- the splash (index.html): stays until the books are on screen, and comes back while another company opens ---------- */
+  function hideSplash() {
+    var el = $('splash'); document.documentElement.classList.remove('splashing');
+    if (typeof window.applyTheme === 'function') { try { window.applyTheme(); } catch (e) { /* the colour stays */ } }   // the status bar takes the app's colour again
+    if (!el || el.classList.contains('away')) return;
+    el.classList.add('away'); setTimeout(function () { if (el.classList.contains('away') && el.parentNode) el.parentNode.removeChild(el); }, 400);
+  }
+  function showSplash(name) {
+    var el = $('splash');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'splash'; el.setAttribute('aria-hidden', 'true');
+      el.innerHTML = '<div class="sp-logo">' + BRAND.replace(/bm-g/g, 'sp-g2') + '</div><div class="sp-name"></div><div class="sp-sub"></div><div class="sp-dots"><i></i><i></i><i></i></div>';
+      document.body.appendChild(el);
+    }
+    el.querySelector('.sp-name').textContent = name || T('app_name'); el.querySelector('.sp-sub').textContent = name ? T('app_name') : T('w_tag');
+    el.classList.remove('away'); document.documentElement.classList.add('splashing');
+    var tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', '#2f60e8');
+  }
   function render() {
     C = K.compute(S);
     if (!RO && store && store.profits) { var pm = {}; S.projects.forEach(function (p) { if (C.stats[p.id]) pm[p.id] = C.stats[p.id].profit; }); store.profits(pm); }
@@ -492,11 +510,15 @@
     });
     var main = $('main');
     if (boot.mode === 'loading' || cloudWait) {
+      if (boot.slow) hideSplash();   /* slow: the page with its two buttons takes over */
       main.innerHTML = boot.slow && store && store.cloud && !cloudWait ? slowOpen() : '<div class="loading"><div class="spin"></div>' + h(boot.slow ? 'load_slow' : 'loading') + '</div>';
       $('fab').hidden = true; return;
     }
     $('fab').hidden = boot.mode !== 'ok';
     $('fab').classList.remove('away');
+    hideSplash();
+    /* the splash next time shows this company's name: only for a company in the cloud with someone signed in, so a signed-out phone shows none */
+    if (boot.mode === 'ok') { var spn = store && store.cloud && CLD && CLD.user() ? appName() : ''; if (spn !== lsGet('acct.spn')) lsSet('acct.spn', spn || null); }
     if (UPD.ready) paintUpd();
     if (boot.mode === 'off') { main.innerHTML = banners(); return; }
     var a = document.activeElement;
@@ -1833,7 +1855,7 @@
     $('sheet-body').innerHTML = rec ? '<div class="recnote' + (fr ? ' undo' : '') + '">' + ic(fr ? 'clock' : 'lock') + '<span>' + (fr ? h('undo_note', minsLeft(rec.o)) : h('log_note_edit')) + '</span></div>' + o.body + histBlock(rec.coll, rec.o.id) : o.body;
     $('sheet-foot').innerHTML = (o.onDelete ? '<button type="button" class="btn danger" data-act="sheet-delete">' + h(fr ? 'undo_btn' : 'delete') + '</button>' : '') + (o.onSubmit ? '<button type="submit" class="btn primary">' + esc(o.submitLabel || T('save')) + '</button>' : '');
     $('sheet-foot').hidden = !(o.onDelete || o.onSubmit);
-    if (RO && o.type && o.type !== 'settings' && o.type !== 'account') {
+    if (RO && o.type && o.type !== 'settings' && o.type !== 'account' && o.type !== 'whatsnew') {
       $('sheet-foot').innerHTML = ''; $('sheet-foot').hidden = true; $('sheet-title').textContent = T('ro_view');
       Array.prototype.forEach.call($('sheet-body').querySelectorAll('input,select,textarea'), function (e) { e.disabled = true; });
       var rn = $('sheet-body').querySelector('.recnote'); if (rn) rn.outerHTML = roNote(); else $('sheet-body').insertAdjacentHTML('afterbegin', roNote());
@@ -1850,7 +1872,7 @@
     var first = o.focus && $(o.focus);
     if (first && window.matchMedia && window.matchMedia('(min-width: 640px)').matches) { try { first.focus(); } catch (e) { /* ignore */ } }
   }
-  function closeSheet() { closePop(); if (loaCtl) { try { loaCtl.abort(); } catch (e) { /* ignore */ } loaCtl = null; } $('overlay').hidden = true; sheetState = null; $('sheet-body').innerHTML = ''; }
+  function closeSheet() { closePop(); if (loaCtl) { try { loaCtl.abort(); } catch (e) { /* ignore */ } loaCtl = null; } $('overlay').hidden = true; var wasWn = sheetState && sheetState.type === 'whatsnew'; sheetState = null; $('sheet-body').innerHTML = ''; if (wasWn) paintUpd(); }
   function field(id, label, inner, help, ik) {
     ik = ik || INFO_F[id] || '';
     return '<div class="field" id="w-' + id + '">' + (ik ? '<div class="lab-r"><label for="' + id + '">' + esc(label) + '</label>' + info(ik) + '</div>' : '<label for="' + id + '">' + esc(label) + '</label>') + inner + (help ? '<div class="help" id="h-' + id + '">' + esc(help) + '</div>' : '') + '<div class="err" id="e-' + id + '" hidden></div></div>';
@@ -2435,13 +2457,64 @@
   function paintVer() { var el = $('verc'); if (el) el.outerHTML = verRow(); }
   function paintUpd() {
     var el = $('upd'); if (!el) return;
-    if (!UPD.ready) { el.hidden = true; return; }
+    if (!UPD.ready || (sheetState && sheetState.type === 'whatsnew')) { el.hidden = true; return; }   // the pop-up says it already
     el.innerHTML = '<span class="upd-t">' + h('upd_ready') + '</span><button type="button" data-act="apply-update">' + h('upd_now') + '</button>'; el.hidden = false;
   }
   function updateFound() {
     if (UPD.ready) return; UPD.ready = true;
-    if (document.hidden || (Date.now() - UPD.seen < 5000 && safeToReload())) return applyUpdate();   // just opened / came back
-    paintVer(); paintUpd();
+    if (document.hidden || (Date.now() - UPD.seen < 5000 && safeToReload())) return applyUpdate();   // just opened / came back: unseen, the pop-up comes after
+    paintVer(); paintUpd(); askUpdate();
+  }
+  /* ---------- what's new ----------
+     In use: when a new version comes, a pop-up says what it brings, with Update and Later; never over an open form or
+     while typing, it waits for that. Updated in the background or on opening: the next time the app is on screen a
+     pop-up says once what changed since the version this phone had. Not on a first visit. The list is the newest
+     changelog's lines since that version, at most four. */
+  function cmpV(a, b) { a = String(a || '0').split('.'); b = String(b || '0').split('.'); for (var i = 0; i < 3; i++) { var d = (+a[i] || 0) - (+b[i] || 0); if (d) return d; } return 0; }
+  function notesSince(list, from) {
+    var out = []; (list || []).filter(function (r) { return r && cmpV(r.v, from) > 0; }).slice(0, 3).forEach(function (r) { ((r.short && (r.short[lang] || r.short.en)) || (r.items && (r.items[lang] || r.items.en)) || [])   /* the short lines; the full ones stay in the version history */.forEach(function (x) { out.push(x); }); });
+    return out.slice(0, 4);
+  }
+  function wnBody(ver, items, none) {
+    return '<div class="wn"><span class="wn-v">' + h('wn_ver', ver) + '</span>' + (items.length ? '<ul class="wn-l">' + items.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '<p class="wn-n">' + h(none) + '</p>') + '</div>';
+  }
+  function whenFree(fn) {
+    var iv = setInterval(function () {
+      var wel = $('welcome');
+      if (document.hidden || boot.mode !== 'ok' || sheetState || !safeToReload() || $('splash') || (wel && !wel.hidden)) return;
+      clearInterval(iv); fn();
+    }, 600);
+  }
+  /* the new version's own changelog: the new worker already serves its files, so this reads the version that is coming */
+  function newNotes() {
+    if (typeof fetch !== 'function') return Promise.resolve(null);
+    return fetch('changelog.js?wn=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      var w = {}; try { new Function('window', t)(w); } catch (e) { return null; }
+      return w.APP_VERSION && cmpV(w.APP_VERSION, window.APP_VERSION) > 0 ? { v: w.APP_VERSION, list: w.CHANGELOG || [] } : null;
+    }).catch(function () { return null; });
+  }
+  function askUpdate() {
+    newNotes().then(function (nw) {
+      whenFree(function () {
+        if (!UPD.ready || reloadedForSW) return;
+        var items = nw ? notesSince(nw.list, window.APP_VERSION) : [];
+        openSheet({ type: 'whatsnew', title: T('wn_new'), submitLabel: T('upd_now'), body: wnBody(nw ? nw.v : '', items, 'wn_none') + '<button type="button" class="wn-later" data-act="sheet-close">' + h('wn_later') + '</button>',
+          onSubmit: function () { lsSet('acct.seenv', nw ? nw.v : 'tap'); closeSheet(); applyUpdate(); } });   /* 'tap': the list was not known, but Update was tapped */
+        if (!nw) { var v = $('sheet-body').querySelector('.wn-v'); if (v) v.remove(); }
+        paintUpd();
+      });
+    });
+  }
+  function seenCheck() {
+    var cur = window.APP_VERSION || '', seen = lsGet('acct.seenv');
+    if (!cur) return;
+    /* no version noted, but this phone used the app before (versions before 1.15.0 kept no note): it had the version before this one */
+    if (!seen && !welcomeFirst() && window.CHANGELOG && window.CHANGELOG[1] && window.CHANGELOG[0].v === cur) seen = window.CHANGELOG[1].v;
+    if (!seen || seen === 'tap' || cmpV(cur, seen) <= 0) { if (seen !== cur) lsSet('acct.seenv', cur); return; }   // first visit, or nothing new
+    var items = notesSince(window.CHANGELOG, seen);
+    lsSet('acct.seenv', cur);
+    if (!items.length) return;
+    whenFree(function () { openSheet({ type: 'whatsnew', title: T('wn_done'), submitLabel: T('wn_ok'), body: wnBody(cur, items, 'wn_none'), onSubmit: function () { closeSheet(); } }); });
   }
   function checkUpdate() { if (UPD.reg) { try { UPD.reg.update().catch(function () { /* offline */ }); } catch (e) { /* ignore */ } } }
   function checkNow() {
@@ -2471,6 +2544,7 @@
       setInterval(function () { if (!document.hidden) checkUpdate(); }, 30 * 60e3);
     } catch (e) { /* not available */ }
     var up = false; try { up = sessionStorage.getItem('acct.updated'); sessionStorage.removeItem('acct.updated'); } catch (e) { /* private mode */ }
+    if (up && (lsGet('acct.seenv') === window.APP_VERSION || lsGet('acct.seenv') === 'tap')) { /* tapped Update on the pop-up: the short line is enough */ } else up = false;
     if (up) { var say = function () { setTimeout(function () { toast(T('upd_done'), false, 6000); }, 1200); }; if (document.hidden) document.addEventListener('visibilitychange', say, { once: true }); else say(); }
   }
   function saveSetting(patch) {
@@ -2851,11 +2925,11 @@
     a2hs: a2hsSheet, 'a2-tab': function (el) { A2.tab = el.dataset.v; a2Redraw(); }, 'a2-install': a2Install,
     'cl-sign-in': cloudSignIn,
     'push-toggle': pushToggle,
-    'cl-sign-out': function () { confirmSheet(T('cl_sign_out'), T('cl_sign_out_text'), T('cl_sign_out'), function () { return CLD.signOut(); }, T('cl_signed_out')); },
+    'cl-sign-out': function () { confirmSheet(T('cl_sign_out'), T('cl_sign_out_text'), T('cl_sign_out'), function () { lsSet('acct.spn', null); return CLD.signOut(); }, T('cl_signed_out')); },
     'cl-own': startOwnBooks,
     notifs: notifSheet, cats: function () { catOrder = false; catsSheet(); }, kinds: function () { catOrder = false; listSheet(LISTS.kinds); }, 'cat-order': function () { catOrder = !catOrder; listSheet(curList()); }, 'cat-add': catAdd, 'cat-up': function (el) { catMove(el.dataset.id, -1); }, 'cat-down': function (el) { catMove(el.dataset.id, 1); }, 'cat-toggle': function (el) { catToggle(el.dataset.id); }, 'cat-del': function (el) { catDelete(el.dataset.id); },
     'bk-add': bookNewSheet, 'bk-hide': bookTuck, 'bk-del': bookDelete, 'bk-tucked': function () { BK.tucked = !BK.tucked; var kept = keepFields(); accountSheet(); putFields(kept); },
-    'cl-open': function (el) { try { localStorage.setItem('acct.book', el.dataset.id); } catch (e) { /* private mode */ } closeSheet(); cloudChanged(); go('overview'); },
+    'cl-open': function (el) { var nb = el.dataset.id, bk = CLD ? CLD.books().filter(function (b) { return b.id === nb; })[0] : null; if (nb && (!store || store.bookId !== nb)) showSplash(bk && bk.name); try { localStorage.setItem('acct.book', el.dataset.id); } catch (e) { /* private mode */ } closeSheet(); cloudChanged(); go('overview'); },
     'cl-join': function () { var c = val('f-code').toUpperCase(); if (!CLD.okCode(c)) return err('f-code', T('cl_bad_code')); err('f-code', ''); joinBooks(c); },
     'cl-copy': function (el) { var c = groupCodeOf(el.dataset.id); if (c) copyText(c, 'share_copied'); },
     'cl-share': function (el) { groupShare(el.dataset.id); },
@@ -3061,11 +3135,11 @@
       if (Date.now() - (+ssGet('acct.rl') || 0) < 20000) setTimeout(function () { toast(T(sv ? 'save_again' : 'open_reloaded'), !!sv, sv ? 9000 : 5000); }, sv ? 1500 : 900);
       if (CLD && lsGet('acct.signedin')) { cloudWait = true; setTimeout(function () { if (cloudWait) { cloudWait = false; queueRender(); } }, 7000); }   /* never waits for ever */
       store = localStore(); store.start(onData, onSettings, onError);
-      startUpdates(); cloudStart();
+      startUpdates(); seenCheck(); cloudStart();
     }
   }
   var hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) { try { hot.snapshot(snapshot); } catch (e) { /* ignore */ } }
   if (hot && hot.ready) hot.ready(function (d) { start(d || {}); }); else start((hot && hot.data) || {});
-  window.__acct = { state: function () { return S; }, computed: function () { return C; }, lang: function () { return lang; }, cloud: function () { return !!(store && store.cloud); }, book: function () { return (store && store.cloud && store.bookId) || ''; }, tables: function () { return { projects: projectTable(), cash: cashTable(), docs: docTable() }; } };
+  window.__acct = { updTest: function (nw) { UPD.ready = true; if (nw) newNotes = function () { return Promise.resolve(nw); }; askUpdate(); }, splash: function (n) { showSplash(n); }, state: function () { return S; }, computed: function () { return C; }, lang: function () { return lang; }, cloud: function () { return !!(store && store.cloud); }, book: function () { return (store && store.cloud && store.bookId) || ''; }, tables: function () { return { projects: projectTable(), cash: cashTable(), docs: docTable() }; } };
 })();
