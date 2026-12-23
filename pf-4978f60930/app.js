@@ -1698,7 +1698,9 @@
   }
   function profitCard(s) {
     var x = '<div class="card">' + sec(T('pc_title'), 0, s.income > 0 ? '<span class="chip ' + (s.profit >= 0 ? 'in' : 'out') + '">' + s.margin.toFixed(1) + '%</span>' : '') + '<div class="card-body">';
-    x += line(h('pc_income'), money(s.income));
+    /* what the client took off at the end shows as its own line under what was claimed, so the sum reads down to the profit */
+    x += line(h('pc_income'), money(K.r2(s.income + s.deducted)));
+    if (s.deducted > 0.004) x += line(h('lgf_deduct'), '− ' + K.fmtNum(s.deducted), 'sub');
     cats().forEach(function (c) { var k = c.id; if (s.costBy[k] > 0 || (!c.off && (k === 'material' || k === 'machine' || k === 'wages'))) x += line('<i class="key" style="background:' + catColor(k) + '"></i>' + esc(catLabel(c)), '− ' + K.fmtNum(s.costBy[k]), 'sub'); });
     x += line(h('pc_cost'), money(s.cost));
     x += line(h('pc_profit'), '<span class="' + (s.profit >= 0 ? 'pos' : 'neg') + '">' + money(s.profit) + '</span>', 'total');
@@ -1719,7 +1721,7 @@
       (!see('claims') ? '' : progress(s) + '<div class="bar-legend">' + '<span><i class="key got"></i>' + h('lg_got') + ' <b>' + K.fmtNum(s.received - s.otherIn) + '</b>' + ofC(s.received - s.otherIn) + '</span><span><i class="key wait"></i>' + h('lg_claimed') + ' <b>' + K.fmtNum(s.claimed) + '</b>' + ofC(s.claimed) + '</span>' + (s.held > 0.004 ? '<span><i class="key held"></i>' + h('lg_held') + ' <b>' + K.fmtNum(s.held) + '</b></span>' : '') + '<span><i class="key rest"></i>' + h('lg_unclaimed') + ' <b>' + K.fmtNum(s.unclaimed) + '</b>' + ofC(s.unclaimed) + '</span></div>') + '</div>';
     /* an invited person: what the owner switched on for them, never the owner's share */
     var costs = seeCosts(), cl = see('claims'), rt = see('ret'), pf = roProfit(p);
-    var tl = (cl ? tile('in', T('pt_received'), s.received, '') + tile('acc', T('k_recv'), s.receivable, '', '', 'clock') : '') +
+    var tl = (cl ? tile('in', T('pt_received'), s.received, '') + tile('acc', T('k_recv'), s.receivable, s.held > 0.004 ? T('t_recv_held', K.fmtNum(s.held)) : '', '', 'clock') : '') +
       (costs ? tile('out', T('k_cost'), s.cost, T('pt_cost_hint', K.fmtNum(s.paid), K.fmtNum(s.payable))) : '') +
       (RO ? (rt ? tile('ret', 'Retention', s.retOutstanding, T('ret_open')) : '') + (pf !== null ? tile(pf >= 0 ? 'in' : 'out', T('pc_profit'), pf, '', '', 'coins') : '')
         : tile(s.profit >= 0 ? 'in' : 'out', T('pc_profit'), s.profit, T('pt_profit_hint', String(K.r2(s.sharePct)), K.fmtNum(s.share)), '', 'coins'));
