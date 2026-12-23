@@ -1,8 +1,13 @@
 /* What changed in each version, in the app's 3 languages. Newest first. Settings shows this as the version history.
    at = the moment the version was published (UTC); the app shows it on the phone's own clock. 1.0.0 and 1.1.0 came before this record and have a date only. */
-window.APP_VERSION = '1.15.2';
-window.APP_DATE = '2026-12-23T10:56Z';   // when this version was published (Settings shows it)
+window.APP_VERSION = '1.16.0';
+window.APP_DATE = '2026-12-23T14:20Z';   // when this version was published (Settings shows it)
 window.CHANGELOG = [
+  { v: '1.16.0', date: '2026-12-23', at: '2026-12-23T14:20Z', short: {"zh": ["账单和 claim 填几天内要付", "Project 状态写清楚还要收多少"], "en": ["Bills and claims take days to pay", "Project status says what is left to receive"], "ms": ["Bil dan claim guna bilangan hari", "Status projek tunjuk baki belum diterima"]},
+    items: {
+    zh: ['账单和 claim 不再选「几时要付」的日期，改成填几天内要付，下面会显示是哪一天。天数从 supplier 或 project 的资料带进来，每张可以改；以前存的日期不变。', 'Project 完工后的状态写「已完工 · 还要收 46,000」，还没 claim 的钱也算进去；只剩 supplier 没付时写「还要付 supplier」。完工日期还没到的算进行中。'],
+    en: ['Bills and claims take the number of days to pay instead of a pay-by date, with the date shown under it. The days come from the supplier or the project and can be changed on each; dates saved before stay as they were.', 'After the work is done the project status says what is still to receive, counting what is not claimed yet, or that a supplier is still to be paid. A completion date still ahead counts as in progress.'],
+    ms: ['Bil dan claim guna bilangan hari untuk bayar, bukan tarikh, dan tarikhnya ditunjukkan di bawah. Bilangan hari diambil daripada pembekal atau projek dan boleh diubah; tarikh lama kekal.', 'Selepas kerja siap, status projek menunjukkan baki belum diterima, termasuk yang belum dituntut, atau pembekal belum dibayar. Tarikh siap yang belum tiba dikira sedang berjalan.'] } },
   { v: '1.15.2', date: '2026-12-23', at: '2026-12-23T10:56Z', short: {"zh": ["Ledger 账多时打开更快"], "en": ["The Ledger opens faster with many entries"], "ms": ["Lejar dibuka lebih cepat bila banyak rekod"]},
     items: {
     zh: ['Ledger 先显示最近的账，往下滑会自己接着出来；总数、笔数和搜索还是算全部的账。'],

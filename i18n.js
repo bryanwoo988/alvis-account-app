@@ -166,7 +166,10 @@
     not_paid: ['还没付', 'Not paid yet', 'Belum dibayar'],
     ps_active: ['进行中', 'In progress', 'Sedang berjalan'],
     ps_settled: ['已结清', 'Settled', 'Selesai'],
-    ps_done: ['已完工 · 未收完', 'Completed · to collect', 'Siap · belum dikutip'],
+    ps_done: ['已完工 · 还没结清', 'Work done · not settled', 'Siap · belum selesai'],
+    ps_done_recv: ['已完工 · 还要收 {0}', 'Work done · {0} to receive', 'Siap · {0} belum diterima'],
+    ps_done_pay: ['已完工 · 还要付 supplier', 'Work done · supplier to pay', 'Siap · pembekal belum dibayar'],
+    ps_done_plain: ['已完工', 'Work done', 'Siap'],
 
     st_got_all: ['已收齐', 'Paid in full', 'Dibayar penuh'],
     st_paid_all: ['已付清', 'Paid in full', 'Dibayar penuh'],
@@ -416,6 +419,10 @@
     bf_ref: ['账单编号', 'Bill number', 'Nombor bil'],
     bf_date: ['账单日期', 'Bill date', 'Tarikh bil'],
     bf_due: ['几时要付', 'Pay by', 'Bayar sebelum'],
+    bf_days: ['几天内要付', 'Days to pay', 'Hari untuk bayar'],
+    bf_days_on: ['{0} 前要付', 'Pay by {0}', 'Bayar sebelum {0}'],
+    bf_days_none: ['不填就没有付款日期', 'Leave empty for no pay-by date', 'Kosongkan jika tiada tarikh bayar'],
+    e_days: ['填 0 或以上的天数', 'Enter 0 days or more', 'Masukkan 0 hari atau lebih'],
     bf_desc_ph: ['例如：洋灰 200 包', 'e.g. 200 bags of cement', 'cth. 200 beg simen'],
 
     yf_new: ['付钱出去', 'Pay money out', 'Bayar wang keluar'],

@@ -226,8 +226,12 @@
       s.claimedPct = s.contract > 0 ? Math.min(100, s.claimed / s.contract * 100) : 0;
       s.receivedPct = s.contract > 0 ? Math.min(100, (s.received - s.otherIn) / s.contract * 100) : 0;
       s.schedule = retentionSchedule(p, s.retHeld, s.retReceived, today);
-      var settled = s.claims > 0 && s.receivable <= 0.004 && s.retOutstanding <= 0.004 && s.payable <= 0.004;
-      s.status = !p.cpcDate ? 'active' : (settled ? 'settled' : 'done');
+      /* After the work is done: what is still to come in counts the part of the contract not claimed yet as well as claims
+         not paid and retention held; settled means nothing is left to come in and nothing is owed to suppliers.
+         A completion date still ahead means the work is in progress. */
+      s.toReceive = r2(Math.max(0, s.receivable) + Math.max(0, s.retOutstanding) + s.unclaimed);
+      var settled = (s.claims > 0 || s.contract > 0) && s.toReceive <= 0.004 && s.payable <= 0.004;
+      s.status = !parseISO(p.cpcDate) || p.cpcDate > today ? 'active' : (settled ? 'settled' : 'done');
       if (s.retHeld > 0) retention.push({ project: p, schedule: s.schedule });
     });
     finish(company);

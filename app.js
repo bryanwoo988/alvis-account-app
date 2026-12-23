@@ -101,8 +101,15 @@
     if (v.late !== null && v.late > 0) s += ' <span class="chip out">' + esc(lateText(v.late)) + '</span>';
     return s;
   }
-  function projStatusChip(st) {
-    return st === 'active' ? '<span class="chip acc">' + h('ps_active') + '</span>' : (st === 'settled' ? '<span class="chip in">' + h('ps_settled') + '</span>' : '<span class="chip ret">' + h('ps_done') + '</span>');
+  /* After the work is done the chip says what is left: the money still to come in (contract not claimed yet, claims not paid,
+     retention held), or that a supplier is still to be paid. Someone who may not see costs is never told about suppliers. */
+  function projStatusChip(st, s) {
+    if (st === 'active') return '<span class="chip acc">' + h('ps_active') + '</span>';
+    if (st === 'settled') return '<span class="chip in">' + h('ps_settled') + '</span>';
+    var txt = !s ? T('ps_done')
+      : s.toReceive > 0.004 ? (see('claims') ? T('ps_done_recv').replace('{0}', K.fmtNum(s.toReceive).replace(/\.00$/, '')) : T('ps_done_plain'))
+      : seeCosts() ? T('ps_done_pay') : T('ps_done_plain');
+    return '<span class="chip ret">' + esc(txt) + '</span>';
   }
   var I = {
     proj: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
@@ -1463,7 +1470,7 @@
     var cl = see('claims'), pf = RO ? roProfit(p) : s.profit, ks = [];
     if (seeCosts()) ks.push(kv('k_cost', s.cost), kv('k_owe', s.payable, s.payable > 0.004 ? 'neg' : ''));
     if (pf !== null) ks.push(kv('k_profit', pf, pf >= 0 ? 'pos' : 'neg'));   // an invited person: only with profit switched on
-    return '<div class="card pcard" role="button" tabindex="0" data-act="open-project" data-id="' + esc(p.id) + '"><div class="name">' + esc(p.name) + '</div><div class="client">' + projStatusChip(s.status) + (sub ? '<span>' + sub + '</span>' : '') + '</div>' +
+    return '<div class="card pcard" role="button" tabindex="0" data-act="open-project" data-id="' + esc(p.id) + '"><div class="name">' + esc(p.name) + '</div><div class="client">' + projStatusChip(s.status, s) + (sub ? '<span>' + sub + '</span>' : '') + '</div>' +
       (cl ? '<div class="pc-mid"><div><span class="pc-pct num">' + s.claimedPct.toFixed(0) + '<small>%</small></span><span class="pc-cap">' + h('lg_claimed') + '</span></div><div class="pc-con"><span>' + h('lg_contract_sum') + '</span><b class="num">' + money(s.contract) + '</b></div></div>' +
       progress(s) + '<div class="bar-legend"><span><i class="key got"></i>' + h('lg_got') + ' <b>' + K.fmtNum(s.received) + '</b></span><span><i class="key wait"></i>' + h('lg_wait') + ' <b>' + K.fmtNum(Math.max(0, s.claimed - (s.received - s.otherIn))) + '</b></span></div>'
         : '<div class="pc-mid"><div class="pc-con"><span>' + h('lg_contract_sum') + '</span><b class="num">' + money(s.contract) + '</b></div></div>') +
@@ -1694,7 +1701,7 @@
     if (!RO && projGroups(p).length) sub = esc(T('g_is', groupNames(projGroups(p)))) + (sub ? ' · ' + sub : '');
     var x = head(p.name, sub, '<button class="icon-btn" data-act="edit-project" data-id="' + esc(id) + '" aria-label="' + h('edit') + '">' + ic('edit') + '</button>', 'projects');
     var ofC = function (n) { return s.contract > 0 ? ' · ' + Math.max(0, Math.min(100, n / s.contract * 100)).toFixed(0) + '%' : ''; };   // each line of the card says what part of the contract it is
-    x += '<div class="card phero"><div class="top"><span class="k">' + h('lg_contract_sum') + '</span>' + projStatusChip(s.status) + '</div><div class="phero-val num">' + big(s.contract) + '</div>' +
+    x += '<div class="card phero"><div class="top"><span class="k">' + h('lg_contract_sum') + '</span>' + projStatusChip(s.status, s) + '</div><div class="phero-val num">' + big(s.contract) + '</div>' +
       (!see('claims') ? '' : progress(s) + '<div class="bar-legend">' + '<span><i class="key got"></i>' + h('lg_got') + ' <b>' + K.fmtNum(s.received - s.otherIn) + '</b>' + ofC(s.received - s.otherIn) + '</span><span><i class="key wait"></i>' + h('lg_claimed') + ' <b>' + K.fmtNum(s.claimed) + '</b>' + ofC(s.claimed) + '</span><span><i class="key rest"></i>' + h('lg_unclaimed') + ' <b>' + K.fmtNum(s.unclaimed) + '</b>' + ofC(s.unclaimed) + '</span></div>') + '</div>';
     /* an invited person: what the owner switched on for them, never the owner's share */
     var costs = seeCosts(), cl = see('claims'), rt = see('ret'), pf = roProfit(p);
@@ -2105,6 +2112,7 @@
     function claimedOther(projectId) { return S.docs.reduce(function (a, o) { return a + (o.type === 'claim' && o.projectId === projectId && (!d || o.id !== d.id) ? K.num(o.amount) : 0); }, 0); }
     function pctText(x) { return String(Math.round(x * 100) / 100); }
     var typed = 'amt';   // which of the two boxes was typed in last
+    var DD = dueDays(d);
     /* what is typed in the % box: 30 is 30%, and a figure below 1 is a fraction, so 0.3 is 30% too */
     function readPct() { var t = val('f-pct').replace(/%/g, '').trim(); if (t === '' || t === '.' || !/^\d*\.?\d*$/.test(t)) return NaN; var x = parseFloat(t); return x > 0 && x < 1 ? x * 100 : x; }
     openSheet({
@@ -2114,9 +2122,10 @@
         '<div class="two">' + fMoney('f-amount', T('cf_amount'), d ? d.amount : '') + fText('f-pct', T('cf_pct'), '', { mode: 'decimal', cls: 'money', ph: '30', help: ' ' }) + '</div><div class="cf-sum" id="cf-sum" hidden></div>' +
         fMoney('f-ret', T('cf_ret'), d ? d.retention : '', ' ') + '<button type="button" class="btn small acc ret-fix" id="ret-fix" hidden></button>' +
         '<label class="check ret-later" id="ret-later" hidden><input id="f-later" type="checkbox" checked><span id="ret-later-t"></span></label>' +
-        fDate('f-due', T('cf_due'), d ? d.dueDate : '') + fText('f-desc', T('desc'), d ? d.desc : '', { ph: T('cf_desc_ph') }),
+        fText('f-days', T('pf_term'), DD.start, { mode: 'numeric', help: ' ' }) + fText('f-desc', T('desc'), d ? d.desc : '', { ph: T('cf_desc_ph') }),
       onMount: function () {
-        if (n) { markAuto('f-due'); markAuto('f-ref'); }
+        if (n) { markAuto('f-days'); markAuto('f-ref'); }
+        DD.listen(); DD.show();
         /* Retention follows the project's rule while the figure in the box is the rule's own. That holds for a new claim, and
            for a saved one whose retention is what the rule gives for its saved amount. A figure typed by hand (a saved 0 too)
            is never overwritten: a one-tap button offers the rule's figure instead. */
@@ -2142,7 +2151,7 @@
           if (p) {
             setAuto('f-ref', nextRef(p.id));
             if (!isNaN(amt)) setAuto('f-ret', K.fmtNum(K.suggestRetention(p, amt, heldBefore(p.id, val('f-date')))));
-            if (K.parseISO(val('f-date'))) setAuto('f-due', K.addDays(val('f-date'), K.num(p.termDays)));
+            setAuto('f-days', String(Math.max(0, Math.round(K.num(p.termDays))))); DD.show();
           }
           var ret = K.parseMoney(val('f-ret'));
           var rp = p ? K.num(p.retPct) : 0, cp = p ? K.num(p.retCapPct) : 0, cap = cp > 0 && con > 0 ? K.r2(con * cp / 100) : 0;
@@ -2175,7 +2184,8 @@
         var ret = val('f-ret') === '' ? 0 : needMoney('f-ret', true); if (ret === null) return;
         if (ret > amt) return err('f-ret', T('e_ret_big'));
         var date = needDate('f-date'); if (!date) return;
-        var o = Object.assign({}, d || {}, { id: d ? d.id : K.newId('d'), type: 'claim', projectId: p, partyId: '', date: date, ref: val('f-ref'), desc: val('f-desc'), amount: amt, retention: ret, dueDate: K.parseISO(val('f-due')) ? val('f-due') : '' });
+        if (!DD.ok()) return;
+        var o = Object.assign({}, d || {}, { id: d ? d.id : K.newId('d'), type: 'claim', projectId: p, partyId: '', date: date, ref: val('f-ref'), desc: val('f-desc'), amount: amt, retention: ret, dueDate: DD.due() });
         /* later claims that would now hold more than the limit leaves them: reduced only when the box, shown and ticked by default, stays ticked */
         var tr = !$('ret-later').hidden && $('f-later').checked ? trims(C.projById[p], date, ret) : [];
         submitting(save('docs', o).then(function () { return runAll(tr.map(function (t) { return function () { return save('docs', Object.assign({}, t[0], { retention: t[1] })); }; })); }), n ? ['docs', o.id] : null);
@@ -2238,33 +2248,57 @@
     });
   }
 
+  /* The days to pay (the term), counted from the date of the bill or claim (Bryan, 23 Dec), in place of a pay-by date.
+     The pay-by date itself stays what is kept, because reminders, the calendar, notices, exports and the overdue marks use it.
+     One saved before shows its date as days; opened and saved without touching the days or the date, it keeps the exact
+     date it had, even a date before its own date. The date it comes to shows in small text under the days. */
+  function dueDays(d) {
+    var oldDue = d && K.parseISO(d.dueDate) ? d.dueDate : '', oldDate = d ? d.date : '';
+    var start = d ? (oldDue ? String(K.daysBetween(d.date, oldDue)) : '') : '';
+    function untouched() { return d && val('f-days') === start && val('f-date') === oldDate; }
+    function due() {
+      var t = val('f-days'), date = val('f-date');
+      if (untouched()) return oldDue;
+      if (t === '' || !/^-?\d+$/.test(t) || !K.parseISO(date)) return '';
+      return K.addDays(date, Number(t));
+    }
+    function show() { var dd = due(), hl = $('h-f-days'); if (hl) hl.textContent = dd ? T('bf_days_on').replace('{0}', fdate(dd)) : T('bf_days_none'); }
+    return { start: start, due: due, show: show,
+      listen: function () { ['f-days', 'f-date'].forEach(function (i) { $(i).addEventListener('input', show); $(i).addEventListener('change', show); }); },
+      ok: function () { var t = val('f-days'); if (t !== '' && !untouched() && !/^\d+$/.test(t)) { err('f-days', T('e_days')); return false; } err('f-days', ''); return true; } };
+  }
   function billForm(ctx) {
     ctx = ctx || {};
     var d = ctx.id ? C.docById[ctx.id] : null, n = !d;
     var pid = d ? (C.projById[d.projectId] ? d.projectId : '__co') : (defaultProject(ctx) || '');
     var party = d ? d.partyId : (ctx.partyId || '');
+    var DD = dueDays(d), startDays = DD.start, billDue = DD.due;
     openSheet({
       type: 'bill', ctx: ctx, title: T(n ? 'bf_new' : 'bf_edit'), focus: '',
       body: fSelect('f-project', T('which_project'), projOptions(true, true), pid) + fSelect('f-party', T('bf_from'), partyOptions(false), party) + newPartyFields() +
         fSelect('f-cat', T('cat'), catOptions(d ? catId(d.cat, partyKind(party)) : ''), catStart(d ? d.cat : '', partyKind(party))) +
         fMoney('f-amount', T('bf_amount'), d ? d.amount : '') + '<div class="two">' + fText('f-ref', T('bf_ref'), d ? d.ref : '') + fDate('f-date', T('bf_date'), d ? d.date : K.todayISO()) + '</div>' +
-        fDate('f-due', T('bf_due'), d ? d.dueDate : '') + fText('f-desc', T('desc'), d ? d.desc : '', { ph: T('bf_desc_ph') }),
+        fText('f-days', T('bf_days'), startDays, { mode: 'numeric', help: ' ' }) + fText('f-desc', T('desc'), d ? d.desc : '', { ph: T('bf_desc_ph') }),
       onMount: function () {
-        if (n) { markAuto('f-due'); markAuto('f-cat'); }
+        if (n) { markAuto('f-days'); markAuto('f-cat'); }
         function sync() {
           $('newparty').hidden = val('f-party') !== '__new';
           var p = C.partyById[val('f-party')], term = p ? K.num(p.termDays) : 30;
-          if (K.parseISO(val('f-date'))) setAuto('f-due', K.addDays(val('f-date'), term));
+          setAuto('f-days', String(Math.max(0, Math.round(term))));
           if (val('f-party')) setAuto('f-cat', catStart('', formKind()));
+          showDue();
         }
-        ['f-party', 'f-date', 'f-newkind'].forEach(function (i) { $(i).addEventListener('change', sync); }); sync();
+        var showDue = DD.show;
+        ['f-party', 'f-date', 'f-newkind'].forEach(function (i) { $(i).addEventListener('change', sync); });
+        DD.listen(); sync();
       },
       onSubmit: function () {
         var p = val('f-project'); if (!p) return err('f-project', T('e_project_co')); err('f-project', '');
         var amt = needMoney('f-amount'); if (amt === null) return;
         var date = needDate('f-date'); if (!date) return;
         var pr = resolveParty(false); if (!pr) return;
-        var cat = val('f-cat'), ref = val('f-ref'), desc = val('f-desc'), due = K.parseISO(val('f-due')) ? val('f-due') : '', undo = null;
+        if (!DD.ok()) return;
+        var cat = val('f-cat'), ref = val('f-ref'), desc = val('f-desc'), due = billDue(), undo = null;
         submitting(pr.then(function (partyId) {
           var o = Object.assign({}, d || {}, { id: d ? d.id : K.newId('d'), type: 'bill', projectId: p === '__co' ? '' : p, partyId: partyId, date: date, ref: ref, desc: desc, amount: amt, retention: 0, cat: cat, dueDate: due });
           undo = ['docs', o.id]; return save('docs', o);
