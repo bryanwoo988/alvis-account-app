@@ -44,6 +44,7 @@
     if (s === 'ptw') { W.location.hash = 'tenders'; await sleep(500); click('[data-act="tq-fold"][data-k="tWonOpen"]'); await sleep(300); var sc2 = d.getElementById('tq-res'); if (sc2) W.scrollTo(0, sc2.getBoundingClientRect().top + W.pageYOffset + 600); await sleep(300); }
     if (s === 'wnu') { W.APP_VERSION = '1.14.1'; W.__acct.updTest({ v: '1.15.0', list: W.CHANGELOG }); await sleep(1800); }
     if (s === 'wnd') { await sleep(1800); }
+    if (s === 'spi') { const t = await (await fetch('./index.html?x=' + Date.now())).text(), m = t.match(/<div id="splash"[\s\S]*?<div class="sp-dots">[\s\S]*?<\/div><\/div>/); W.document.body.insertAdjacentHTML('beforeend', m[0]); W.document.documentElement.classList.add('splashing'); const sn = W.document.getElementById('sp-name'), ss = W.document.getElementById('sp-sub'); if (q.get('bn')) { ss.textContent = sn.textContent; sn.textContent = q.get('bn'); } await sleep(500); }
     if (s === 'spl') { W.__acct.splash(); await sleep(500); }
     if (s === 'spb') { W.__acct.splash(q.get('bn') || 'ABC Renovation Sdn Bhd'); await sleep(500); }
     if (s === 'ovy') { W.scrollTo(0, 640); await sleep(400); }

@@ -488,7 +488,7 @@
     var el = $('splash');
     if (!el) {
       el = document.createElement('div'); el.id = 'splash'; el.setAttribute('aria-hidden', 'true');
-      el.innerHTML = '<div class="sp-logo">' + BRAND + '</div><div class="sp-name"></div><div class="sp-sub"></div><div class="sp-dots"><i></i><i></i><i></i></div>';
+      el.innerHTML = '<div class="sp-logo">' + BRAND.replace(/bm-g/g, 'sp-g2') + '</div><div class="sp-name"></div><div class="sp-sub"></div><div class="sp-dots"><i></i><i></i><i></i></div>';
       document.body.appendChild(el);
     }
     el.querySelector('.sp-name').textContent = name || T('app_name'); el.querySelector('.sp-sub').textContent = name ? T('app_name') : T('w_tag');
