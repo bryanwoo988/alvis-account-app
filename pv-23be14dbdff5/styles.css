@@ -917,7 +917,7 @@ main > .gsec, #p-res > .gsec { margin-top: 18px; }
 .gshare-b .btn svg { width: 18px; height: 18px; }
 .gsec-m svg { width: 18px; height: 18px; }
 /* four switches on the Projects page (Projects, Tender, Retention, Reminders): a little tighter so the counts fit */
-.ptabs.four .seg-b { gap: 5px; padding-left: 4px; padding-right: 4px; font-size: 13px; }
+.ptabs.four .seg-b { flex: 1 1 auto; gap: 5px; padding-left: 7px; padding-right: 7px; font-size: 13px; }   /* each switch as wide as its words, the room left shared out */
 .ptabs.four .cnt { padding: 1px 6px; font-size: 11px; }
 .ptabs .pip.late { background: var(--out); }
 #tq-res > * + * { margin-top: 16px; }
